@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.15.1](https://github.com/croffasia/itsaplan/compare/v1.15.0...v1.15.1) (2026-12-08)
+
+
+### Build
+
+* override unzipper to 0.12.4 for GHSA-2756-j7rr-9464 ([#1116](https://github.com/croffasia/itsaplan/issues/1116)) ([c7914b1](https://github.com/croffasia/itsaplan/commit/c7914b1783270afa6b229da47df0a69de72d62b3))
+
 ## [1.15.0](https://github.com/croffasia/itsaplan/compare/v1.14.0...v1.15.0) (2026-12-07)
 
 

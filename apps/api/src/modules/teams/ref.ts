@@ -44,3 +44,10 @@ export function documentUrl(teamRef: string, key: string, documentId: number): s
   const base = process.env.APP_URL;
   return base ? `${base}/${teamRef}/${key}/docs/${documentId}` : undefined;
 }
+
+// A web page's full URL from its path, on the first of APP_URL's origins, or undefined as
+// for issueUrl.
+export function webUrl(path: string): string | undefined {
+  const base = process.env.APP_URL?.split(',')[0]?.trim().replace(/\/+$/, '');
+  return base ? `${base}${path}` : undefined;
+}

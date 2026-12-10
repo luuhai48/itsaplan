@@ -15,6 +15,7 @@ import { checkPermission, readableProjectIds } from '#shared/access';
 import { enqueueAgentRun, rootRunOf } from '#modules/agents/core/run-queue';
 import { runRefusal } from '#modules/agents/core/run-refusal';
 import { setToolCallRefusal, type ToolCall } from '#modules/agents/core/runtime/tools/route-tools';
+import { webUrl } from '#modules/teams/ref';
 import { onProjectEvent, type ProjectEvent } from '#modules/webhooks/emit';
 import {
   getThread,
@@ -63,6 +64,7 @@ interface Choice {
   id: number;
   key: string;
   name: string;
+  teamRef: string;
 }
 
 // The projects of the bot's workspace where the agent works and the person may read work
@@ -70,7 +72,12 @@ interface Choice {
 async function sharedProjects(bot: AgentBot, userId: string): Promise<Choice[]> {
   const readable = new Set(await readableProjectIds(userId, [['work_items', 'read']]));
   const rows = await db
-    .select({ id: project.id, key: project.key, name: project.name })
+    .select({
+      id: project.id,
+      key: project.key,
+      name: project.name,
+      teamRef: sql<string>`coalesce(${team.slug}, ${team.id}::text)`,
+    })
     .from(project)
     .innerJoin(team, eq(team.id, project.teamId))
     .innerJoin(projectMember, eq(projectMember.projectId, project.id))
@@ -147,6 +154,28 @@ async function claimPost(bot: AgentBot, postId: string): Promise<boolean> {
     .onConflictDoNothing()
     .returning({ postId: mattermostAgentPost.postId });
   return claimed.length > 0;
+}
+
+// Mattermost shows a relative link as text, so every page is given as a full URL on the web
+// origin. Without APP_URL the answer names items by key and id only.
+function linksText(picked: Choice): string {
+  const base = webUrl(`/${picked.teamRef}/${picked.key}`);
+  const issue = webUrl(`/${picked.teamRef}/issue/${picked.key}-<number>`);
+  if (!base || !issue) return '';
+  return [
+    '## Links',
+    'Give every item you create, change or mention as a markdown link to its page, built',
+    'from the key or id a tool answered with, never a guessed one:',
+    `- issue ${picked.key}-<number>: ${issue}`,
+    `- comment on an issue: ${issue}#comment-<id>`,
+    `- document: ${base}/docs/<id>`,
+    `- cycle: ${base}/cycles/<id>`,
+    `- initiative: ${base}/initiatives/<id>`,
+    `- note board: ${base}/notes/<id>`,
+    `- the project: ${base}`,
+    '',
+    '',
+  ].join('\n');
 }
 
 // Handles one message to the bot. Every refusal is a reply in the thread, and so is a failure,
@@ -234,7 +263,9 @@ async function takeOn(bot: AgentBot, incoming: IncomingPost): Promise<void> {
     trigger: 'chat_channel',
     prompt:
       `${asker.name} wrote to you on Mattermost${incoming.direct ? ' in a direct message' : ''}.` +
-      ` You work in project ${picked.key} (${picked.name}).\n\n## The conversation\n\n${thread}`,
+      ` You work in project ${picked.key} (${picked.name}).\n\n` +
+      linksText(picked) +
+      `## The conversation\n\n${thread}`,
     // One conversation per thread, person and project, so a follow-up recalls what was said
     // and never another person's or project's work.
     conversation: {

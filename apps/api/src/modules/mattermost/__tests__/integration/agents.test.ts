@@ -259,7 +259,7 @@ describe('Mattermost agents', () => {
   });
 
   it('turns a message into a run for the person and posts the answer in the thread', async () => {
-    const { owner, bot } = await setup();
+    const { owner, asOwner, bot } = await setup();
     const post = fake.say('mm-owner', '@triage file a bug for the login page');
     await handlePost(bot, { post, direct: false });
 
@@ -271,6 +271,11 @@ describe('Mattermost agents', () => {
       continuesThread: true,
     });
     expect(run!.prompt).toContain('@owner: @triage file a bug for the login page');
+    // Mattermost shows a relative link as text, so the pages are full URLs on the web origin.
+    const teamRef = (await asOwner.projects.get()).data![0]!.ref.split('.')[0];
+    const app = process.env.APP_URL;
+    expect(run!.prompt).toContain(`${app}/${teamRef}/issue/MKT-<number>`);
+    expect(run!.prompt).toContain(`${app}/${teamRef}/MKT/docs/<id>`);
     const pending = [...fake.posts.values()].find((p) => p.root_id === post.id)!;
     expect(pending.message).toContain('Working on it in MKT');
 

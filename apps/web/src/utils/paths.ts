@@ -64,6 +64,13 @@ export const workSectionPath = (ref: string, section: string) => `${projectPath(
 
 export const aiAgentsPath = (ref: string) => `${projectPath(ref)}/agents`;
 
+// One agent of the project's agents open in its sheet; 'new' opens the create sheet.
+export const aiAgentPath = (ref: string, agent: number | 'new') => `${aiAgentsPath(ref)}/${agent}`;
+
+// An AI Team section a build adds, and one page below it when given.
+export const aiTeamSectionPath = (ref: string, section: string, sub?: string | number) =>
+  `${aiAgentsPath(ref)}/${section}${sub == null ? '' : `/${sub}`}`;
+
 export const mcpServerPath = (ref: string) => `${projectPath(ref)}/mcp`;
 
 export const apiDocsPath = (ref: string) => `${projectPath(ref)}/api`;
@@ -133,14 +140,8 @@ export const isCyclesView = (value: string): value is CyclesView =>
 
 export const cyclesViewPath = (ref: string, view: CyclesView) => `${cyclesPath(ref)}/${view}`;
 
-export type CycleTab = 'issues' | 'progress';
-
 // A layout is a word and a cycle is a number, so both sit directly under /cycles.
-// The cycle's tabs are routes of their own, the way the initiative's are.
-export const cyclePath = (ref: string, cycleId: number, tab: CycleTab = 'issues') => {
-  const base = `${cyclesPath(ref)}/${cycleId}`;
-  return tab === 'issues' ? base : `${base}/${tab}`;
-};
+export const cyclePath = (ref: string, cycleId: number) => `${cyclesPath(ref)}/${cycleId}`;
 
 // Where the app root sends the user, from their start page preference. The section
 // opens in the project they were last in (see app/page.tsx).
@@ -178,11 +179,19 @@ export type TeamSection =
   | 'analytics'
   | 'notifications';
 
+// A team's own path, /acme: it opens the team's first project, or its settings while it
+// has none the caller sees.
+export const teamHomePath = (teamRef: string) => `/${encodeURIComponent(teamRef)}`;
+
 // A team's settings, under the team's ref (Team.ref): /acme/settings.
 export const teamPath = (teamRef: string) => `/${encodeURIComponent(teamRef)}/settings`;
 
 export const teamSectionPath = (teamRef: string, section: TeamSection) =>
   section === 'info' ? teamPath(teamRef) : `${teamPath(teamRef)}/${section}`;
+
+// One agent of the team open in its sheet; 'new' opens the create sheet.
+export const teamAiAgentPath = (teamRef: string, agent: number | 'new') =>
+  `${teamSectionPath(teamRef, 'ai-agents')}/${agent}`;
 
 // A workspace's settings, which only its owner and admins open. `section` is one of the
 // settings pages ('info', 'managers') or an id a hosted build adds; without one, the path

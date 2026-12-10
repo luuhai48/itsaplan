@@ -4,6 +4,15 @@ import { authContext } from './shared/auth-context';
 import { projectRoutes } from './modules/projects';
 import { teamRoutes } from './modules/teams';
 import { workspaceRoutes } from './modules/workspaces';
+import { workspaceCreationRoutes } from './modules/workspace-creation';
+import { workspaceDashboardRoutes } from './modules/workspace-dashboard';
+import { agentAnalyticsExtrasRoutes } from './modules/agent-analytics-extras';
+import { agentBudgetRoutes } from './modules/agent-budgets';
+import { agentWorkflowRoutes } from './modules/agent-workflows';
+import { httpToolRoutes } from './modules/http-tools';
+import { issueSummaryRoutes } from './modules/issue-summary';
+import { mattermostRoutes } from './modules/mattermost';
+import { auditLogRoutes } from './modules/audit-log';
 import { memberRoutes } from './modules/members';
 import { roleRoutes } from './modules/roles';
 import { inviteRoutes } from './modules/invites';
@@ -80,6 +89,15 @@ export const planner = new Elysia({ name: 'planner' })
   .use(teamRoutes)
   .use(projectTemplateRoutes)
   .use(workspaceRoutes)
+  .use(workspaceCreationRoutes)
+  .use(workspaceDashboardRoutes)
+  .use(agentAnalyticsExtrasRoutes)
+  .use(agentBudgetRoutes)
+  .use(agentWorkflowRoutes)
+  .use(httpToolRoutes)
+  .use(issueSummaryRoutes)
+  .use(auditLogRoutes)
+  .use(mattermostRoutes)
   .use(memberRoutes)
   .use(roleRoutes)
   .use(inviteRoutes)

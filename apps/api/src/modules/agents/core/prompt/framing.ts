@@ -54,6 +54,13 @@ export function runModePreamble(
       'watching it and no one will answer questions. Complete the task with your tools,',
       'making reasonable assumptions; never ask for clarification or wait for input.',
     );
+  } else if (run.trigger === 'chat_channel') {
+    lines.push(
+      'A person wrote to you in a chat channel and reads your answer there. Your final answer',
+      'is posted as your reply, so write it for them: short, in Markdown, in the language they',
+      'wrote in. Do what they asked with your tools. Ask a question only when you cannot go on',
+      'without the answer; they reply in the same thread.',
+    );
   } else if (run.trigger === 'api') {
     lines.push(
       'This run was sent to you through the API, by a person or a program that reads the',
@@ -79,6 +86,7 @@ export function framePrompt(run: RunForPrompt): string {
   if (run.trigger === 'schedule' || run.trigger === 'manual' || run.trigger === 'api' || onNone) {
     return `Carry out the following task:\n\n${run.prompt}`;
   }
+  if (run.trigger === 'chat_channel') return run.prompt;
   if (run.documentId != null) return frameDocumentMention(run);
   if (run.trigger === 'status' || run.trigger === 'event' || run.trigger === 'field') {
     return frameIssueTask(run);
@@ -266,6 +274,25 @@ export function chartPreamble(): string {
     '```',
     '',
     'The block holds the spec and nothing else — the app draws it as the chart.',
+    '',
+    '',
+  ].join('\n');
+}
+
+// Only the chat paths carry this: the chat turns an issue key into a link to the issue,
+// and a relative markdown link opens on the web origin the person reads the chat on.
+export function linksPreamble(projects: { key: string; ref: string }[]): string {
+  if (projects.length === 0) return '';
+  return [
+    '## Links',
+    'Name every issue you create, change or mention by its key, such as KEY-123: the app',
+    'shows the key as a link to the issue. Give every other item you create or change as',
+    'a markdown link to its page, with the id the tool answered with:',
+    '',
+    ...projects.map((p) => {
+      const base = `/${p.ref.slice(0, p.ref.indexOf('.'))}/${p.key}`;
+      return `- ${p.key}: document ${base}/docs/<id>, initiative ${base}/initiatives/<id>, cycle ${base}/cycles/<id>, note board ${base}/notes/<id>`;
+    }),
     '',
     '',
   ].join('\n');

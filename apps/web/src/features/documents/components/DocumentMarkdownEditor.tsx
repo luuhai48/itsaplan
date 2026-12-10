@@ -18,11 +18,13 @@ import { IssueRef } from '@/components/common/editor/issueRefDecorations';
 import { refreshDecorations } from '@/components/common/editor/refreshDecorations';
 import { useIssueRefs } from '@/context/issueRefs';
 import { createLinkKeyboardHandlers } from '@/components/common/editor/linkKeyboardHandlers';
+import { internalLinkClick } from '@/components/common/editor/internalLinkClick';
 import { openLinkOnModifierClick } from '@/components/common/editor/modifierClickLink';
 import { pasteMarkdown } from '@/components/common/editor/pasteMarkdown';
 import { useDocumentAnchor } from '../hooks/useDocumentAnchor';
 import { DocumentBlockId } from '../extensions/documentBlockId';
 import { DocumentImageUpload, trackImageUpload } from '../extensions/documentImageUpload';
+import { DocumentFileView } from '../extensions/documentFileBlock';
 import { DocumentResizableImage } from '../extensions/documentResizableImage';
 import DocumentBlockMenu from './DocumentBlockMenu';
 import DocumentSelectionActions, { type DocumentSelection } from './DocumentSelectionActions';
@@ -38,6 +40,7 @@ type EditorLabels = {
   // Shown on the empty line the cursor is on, once the page has text.
   linePlaceholder?: string;
   uploadingImage?: string;
+  uploadingFile?: string;
   codeBlockLabel: string;
   tableLabel: string;
   blocks?: {
@@ -50,6 +53,7 @@ type EditorLabels = {
     divider: string;
   };
   image?: { label: string; onPick: () => void };
+  file?: { label: string; onPick: () => void };
 };
 
 type EditorValue = { markdown: string; json: JSONContent };
@@ -62,6 +66,7 @@ export function documentEditorExtensions(labels: EditorLabels, mentions?: Mentio
       blockId: DocumentBlockId,
       codeBlock: CodeBlockLowlight.configure({ lowlight }),
       image: DocumentResizableImage,
+      file: DocumentFileView,
       mention: mentions ? Mention.configure(mentions) : Mention,
     }),
     Placeholder.configure({
@@ -71,12 +76,16 @@ export function documentEditorExtensions(labels: EditorLabels, mentions?: Mentio
         return editor.isEmpty ? labels.placeholder : (labels.linePlaceholder ?? '');
       },
     }),
-    DocumentImageUpload.configure({ label: labels.uploadingImage ?? '' }),
+    DocumentImageUpload.configure({
+      label: labels.uploadingImage ?? '',
+      fileLabel: labels.uploadingFile ?? '',
+    }),
     SlashCommand.configure({
       codeBlockLabel: labels.codeBlockLabel,
       tableLabel: labels.tableLabel,
       blocks: labels.blocks,
       image: labels.image,
+      file: labels.file,
     }),
     Markdown.configure({ html: true, linkify: true, breaks: true }),
   ];
@@ -99,7 +108,7 @@ export default function DocumentMarkdownEditor({
   onReady,
   onChange,
   onBlur,
-  onUploadImage,
+  onUploadFile,
 }: {
   projectKey?: string;
   documentId?: number;
@@ -113,7 +122,7 @@ export default function DocumentMarkdownEditor({
   onReady: (editor: Editor | null) => void;
   onChange: (value: EditorValue) => void;
   onBlur: (value: EditorValue) => void;
-  onUploadImage?: (file: File) => Promise<{ url: string; filename: string }>;
+  onUploadFile?: (file: File) => Promise<UploadedFile>;
 }) {
   const t = useTranslations('documents.toolbar');
   const router = useRouter();
@@ -121,7 +130,7 @@ export default function DocumentMarkdownEditor({
   const editorRef = useRef<Editor | null>(null);
   const dragFromPage = useRef(false);
   const imageInput = useRef<HTMLInputElement>(null);
-  const linkKeyboardHandlers = useMemo(createLinkKeyboardHandlers, []);
+  const fileInput = useRef<HTMLInputElement>(null);
   const editableRef = useRef(editable);
   editableRef.current = editable;
   // False while the document can be typed into but has no focus: the chip shows,
@@ -130,8 +139,12 @@ export default function DocumentMarkdownEditor({
   const [focused, setFocused] = useState(false);
   const issueRefsRef = useRef(issueRefs);
   issueRefsRef.current = issueRefs;
-  const openIssueRefRef = useRef(router.push);
-  openIssueRefRef.current = (href: string) => router.push(href);
+  const openInAppRef = useRef(router.push);
+  openInAppRef.current = (href: string) => router.push(href);
+  const linkKeyboardHandlers = useMemo(
+    () => createLinkKeyboardHandlers(false, (href) => openInAppRef.current(href)),
+    [],
+  );
   const mentionCandidates = useMentionCandidates(
     projectKey && documentId ? { projectKey, on: 'document', documentId, place: 'text' } : null,
   );
@@ -153,6 +166,7 @@ export default function DocumentMarkdownEditor({
         placeholder,
         linePlaceholder: t('linePlaceholder'),
         uploadingImage: t('uploadingImage'),
+        uploadingFile: t('uploadingFile'),
         codeBlockLabel: t('codeBlock'),
         tableLabel: t('table'),
         blocks: {
@@ -174,6 +188,7 @@ export default function DocumentMarkdownEditor({
         // The editor is built once, often before the session takes input, so the item is
         // always there and the input it opens renders only while the page is editable.
         image: { label: t('image'), onPick: () => imageInput.current?.click() },
+        file: { label: t('file'), onPick: () => fileInput.current?.click() },
       },
       {
         items: () => mentionCandidatesRef.current,
@@ -183,7 +198,7 @@ export default function DocumentMarkdownEditor({
     ).concat(
       IssueRef.configure({
         refs: () => issueRefsRef.current.refs,
-        open: (href) => openIssueRefRef.current(href),
+        open: (href) => openInAppRef.current(href),
         rich: () => issueRefsRef.current.resolve && (!editableRef.current || !focusedRef.current),
       }),
     ),
@@ -191,6 +206,8 @@ export default function DocumentMarkdownEditor({
     editorProps: {
       handleDOMEvents: linkKeyboardHandlers,
       handleClick(view, _pos, event) {
+        // The click that follows opens it in place (linkKeyboardHandlers).
+        if (internalLinkClick(event, view.dom)) return true;
         return openLinkOnModifierClick(event, view);
       },
       attributes: {
@@ -202,13 +219,13 @@ export default function DocumentMarkdownEditor({
       handlePaste: (_view, event) => {
         const currentEditor = editorRef.current;
         if (!currentEditor || !editableRef.current) return false;
-        const file = firstImageFile(event.clipboardData?.files);
-        if (file && onUploadImage) {
+        const file = event.clipboardData?.files[0];
+        if (file && onUploadFile) {
           event.preventDefault();
-          void uploadAndInsertImage(
+          void uploadAndInsertFile(
             currentEditor,
             file,
-            onUploadImage,
+            onUploadFile,
             currentEditor.state.selection.from,
             () => editableRef.current,
           );
@@ -219,14 +236,14 @@ export default function DocumentMarkdownEditor({
       handleDrop: (view, event, _slice, moved) => {
         const fromPage = dragFromPage.current;
         dragFromPage.current = false;
-        const file = firstImageFile(event.dataTransfer?.files);
+        const file = event.dataTransfer?.files[0];
         const currentEditor = editorRef.current;
-        if (moved || fromPage || !file || !onUploadImage || !currentEditor || !editableRef.current)
+        if (moved || fromPage || !file || !onUploadFile || !currentEditor || !editableRef.current)
           return false;
         const dropPoint = view.posAtCoords({ left: event.clientX, top: event.clientY });
         if (!dropPoint) return false;
         event.preventDefault();
-        void uploadAndInsertImage(currentEditor, file, onUploadImage, dropPoint.pos, () =>
+        void uploadAndInsertFile(currentEditor, file, onUploadFile, dropPoint.pos, () =>
           Boolean(editableRef.current),
         );
         return true;
@@ -316,7 +333,7 @@ export default function DocumentMarkdownEditor({
         source={defaultJson ? '' : defaultValue}
         editLink={editable}
       />
-      {editable && onUploadImage && (
+      {editable && onUploadFile && (
         <input
           ref={imageInput}
           className="sr-only"
@@ -328,7 +345,22 @@ export default function DocumentMarkdownEditor({
             const file = firstImageFile(event.target.files);
             event.currentTarget.value = '';
             if (file)
-              void uploadAndInsertImage(editor, file, onUploadImage, editor.state.selection.from);
+              void uploadAndInsertFile(editor, file, onUploadFile, editor.state.selection.from);
+          }}
+        />
+      )}
+      {editable && onUploadFile && (
+        <input
+          ref={fileInput}
+          className="sr-only"
+          type="file"
+          tabIndex={-1}
+          aria-label={t('uploadFile')}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.currentTarget.value = '';
+            if (file)
+              void uploadAndInsertFile(editor, file, onUploadFile, editor.state.selection.from);
           }}
         />
       )}
@@ -365,14 +397,36 @@ export function firstImageFile(files: ArrayLike<File> | null | undefined): File 
   return Array.from(files ?? []).find((file) => file.type.startsWith('image/')) ?? null;
 }
 
-export async function uploadAndInsertImage(
+export type UploadedFile = {
+  url: string;
+  filename: string;
+  contentType?: string;
+  sizeBytes?: number;
+};
+
+// The block a page shows an uploaded file as: an image, or a file block for any other type.
+export function uploadedFileNode(asset: UploadedFile, source: string) {
+  if (asset.contentType === undefined || asset.contentType.startsWith('image/'))
+    return { type: 'image', attrs: { src: source, alt: asset.filename } };
+  return {
+    type: 'file',
+    attrs: {
+      src: source,
+      name: asset.filename,
+      size: asset.sizeBytes ?? null,
+      contentType: asset.contentType.split(';')[0]!.trim().toLowerCase() || null,
+    },
+  };
+}
+
+export async function uploadAndInsertFile(
   editor: Editor,
   file: File,
-  upload: (file: File) => Promise<{ url: string; filename: string }>,
+  upload: (file: File) => Promise<UploadedFile>,
   position: number,
   isEditable: () => boolean = () => editor.isEditable,
 ): Promise<boolean> {
-  const settle = trackImageUpload(editor, position);
+  const settle = trackImageUpload(editor, position, file.type.startsWith('image/'));
   try {
     const asset = await upload(file);
     const tracked = settle();
@@ -384,10 +438,7 @@ export async function uploadAndInsertImage(
     return editor
       .chain()
       .focus()
-      .insertContentAt(safePosition, {
-        type: 'image',
-        attrs: { src: source, alt: asset.filename },
-      })
+      .insertContentAt(safePosition, uploadedFileNode(asset, source))
       .run();
   } catch {
     settle();

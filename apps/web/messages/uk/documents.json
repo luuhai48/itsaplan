@@ -448,5 +448,9 @@
   "file": {
     "preview": "Перегляд",
     "download": "Завантажити"
+  },
+  "chart": {
+    "editSource": "Змінити код",
+    "showChart": "Показати діаграму"
   }
 }

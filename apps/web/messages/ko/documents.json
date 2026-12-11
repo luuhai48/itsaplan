@@ -448,5 +448,9 @@
   "file": {
     "preview": "미리 보기",
     "download": "다운로드"
+  },
+  "chart": {
+    "editSource": "소스 편집",
+    "showChart": "차트 보기"
   }
 }

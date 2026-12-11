@@ -448,5 +448,9 @@
   "file": {
     "preview": "Anteprima",
     "download": "Scarica"
+  },
+  "chart": {
+    "editSource": "Modifica sorgente",
+    "showChart": "Mostra grafico"
   }
 }

@@ -448,5 +448,9 @@
   "file": {
     "preview": "Önizle",
     "download": "İndir"
+  },
+  "chart": {
+    "editSource": "Kaynağı düzenle",
+    "showChart": "Grafiği göster"
   }
 }

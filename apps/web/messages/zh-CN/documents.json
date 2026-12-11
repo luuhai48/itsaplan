@@ -448,5 +448,9 @@
   "file": {
     "preview": "预览",
     "download": "下载"
+  },
+  "chart": {
+    "editSource": "编辑源码",
+    "showChart": "显示图表"
   }
 }

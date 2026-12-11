@@ -166,6 +166,20 @@ describe('DocumentMarkdownEditor JSON persistence', () => {
     second.destroy();
   });
 
+  it('keeps a chart fence as written in the markdown', () => {
+    const fence =
+      '```chart\n{"type":"bar","x":"m","series":[{"key":"v"}],"data":[{"m":"Jan","v":1}]}\n```';
+    const editor = new Editor({
+      element: document.querySelector('#one') as HTMLElement,
+      extensions: documentEditorExtensions({ placeholder: '', codeBlockLabel: '', tableLabel: '' }),
+      content: fence,
+    });
+
+    assert.equal(editor.getJSON().content?.[0]?.attrs?.language, 'chart');
+    assert.equal(editor.storage.markdown.getMarkdown().trim(), fence);
+    editor.destroy();
+  });
+
   it('selects image files for paste/drop without consuming unrelated files', () => {
     const text = new window.File(['notes'], 'notes.txt', { type: 'text/plain' });
     const image = new window.File(['image'], 'photo.png', { type: 'image/png' });

@@ -448,5 +448,9 @@
   "file": {
     "preview": "پیش‌نمایش",
     "download": "دانلود"
+  },
+  "chart": {
+    "editSource": "ویرایش منبع",
+    "showChart": "نمایش نمودار"
   }
 }

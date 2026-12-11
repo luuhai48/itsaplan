@@ -448,5 +448,9 @@
   "file": {
     "preview": "Xem trước",
     "download": "Tải xuống"
+  },
+  "chart": {
+    "editSource": "Sửa mã nguồn",
+    "showChart": "Hiện biểu đồ"
   }
 }

@@ -448,5 +448,9 @@
   "file": {
     "preview": "Visualizar",
     "download": "Baixar"
+  },
+  "chart": {
+    "editSource": "Editar código",
+    "showChart": "Mostrar gráfico"
   }
 }

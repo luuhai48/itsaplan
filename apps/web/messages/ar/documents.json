@@ -448,5 +448,9 @@
   "file": {
     "preview": "معاينة",
     "download": "تنزيل"
+  },
+  "chart": {
+    "editSource": "تعديل المصدر",
+    "showChart": "عرض المخطط"
   }
 }

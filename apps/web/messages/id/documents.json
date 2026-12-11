@@ -448,5 +448,9 @@
   "file": {
     "preview": "Pratinjau",
     "download": "Unduh"
+  },
+  "chart": {
+    "editSource": "Edit sumber",
+    "showChart": "Tampilkan grafik"
   }
 }

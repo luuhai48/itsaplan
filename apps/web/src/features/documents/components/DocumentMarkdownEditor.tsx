@@ -3,11 +3,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { JSONContent } from '@tiptap/core';
-import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import Placeholder from '@tiptap/extension-placeholder';
 import { type Editor, EditorContent, useEditor } from '@tiptap/react';
 import { documentExtensions, isSafeDocumentImageSource } from '@repo/editor';
-import { common, createLowlight } from 'lowlight';
 import { useTranslations } from 'next-intl';
 import { Markdown } from 'tiptap-markdown';
 import EditorSelectionMenu from '@/components/common/editor/EditorSelectionMenu';
@@ -25,6 +23,7 @@ import { useDocumentAnchor } from '../hooks/useDocumentAnchor';
 import { DocumentBlockId } from '../extensions/documentBlockId';
 import { DocumentImageUpload, trackImageUpload } from '../extensions/documentImageUpload';
 import { DocumentFileView } from '../extensions/documentFileBlock';
+import { DocumentCodeBlockView } from '../extensions/documentCodeBlock';
 import { DocumentResizableImage } from '../extensions/documentResizableImage';
 import DocumentBlockMenu from './DocumentBlockMenu';
 import DocumentSelectionActions, { type DocumentSelection } from './DocumentSelectionActions';
@@ -34,7 +33,6 @@ import { Mention, type MentionOptions } from '@/lib/tiptap-mention';
 import { useMentionCandidates, useMentionNames } from '@/hooks/useMentionCandidates';
 import { useSession } from '@/lib/auth-client';
 
-const lowlight = createLowlight(common);
 type EditorLabels = {
   placeholder: string;
   // Shown on the empty line the cursor is on, once the page has text.
@@ -64,7 +62,7 @@ export function documentEditorExtensions(labels: EditorLabels, mentions?: Mentio
   return [
     ...documentExtensions({
       blockId: DocumentBlockId,
-      codeBlock: CodeBlockLowlight.configure({ lowlight }),
+      codeBlock: DocumentCodeBlockView,
       image: DocumentResizableImage,
       file: DocumentFileView,
       mention: mentions ? Mention.configure(mentions) : Mention,

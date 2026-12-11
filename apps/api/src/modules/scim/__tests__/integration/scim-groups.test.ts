@@ -187,6 +187,20 @@ describe('SCIM groups', () => {
       expect(res.data).toMatchObject({ displayName: 'Platform' });
     });
 
+    // Authentik 2026.8 sends this path-less replace without `schemas`, then adds members
+    // in a second PATCH that only runs if this one succeeds.
+    it('renames the group from a body with no schemas, as Authentik sends it', async () => {
+      const { scim } = await setupScim();
+      const created = await scim.scim.v2.Groups.post(groupBody());
+
+      const res = await scim.scim.v2
+        .Groups({ id: created.data!.id })
+        .patch({ Operations: [{ op: 'replace', value: { displayName: 'Platform' } }] });
+
+      expect(res.status).toBe(200);
+      expect(res.data).toMatchObject({ displayName: 'Platform' });
+    });
+
     it('refuses an attribute it cannot write', async () => {
       const { scim } = await setupScim();
       const created = await scim.scim.v2.Groups.post(groupBody());

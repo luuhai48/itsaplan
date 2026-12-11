@@ -88,6 +88,10 @@ sends and which carries no `value` at all. `resource.ts`'s `memberFilterIds` rea
 second shape; a `PATCH /Groups/:id` remove that only checked `value` would silently drop
 nothing for a provider that sends the filter form.
 
+A PATCH body may leave out `schemas`: Authentik 2026.8 sends its path-less `replace` of a
+group's name that way, and adds the members in a second PATCH that it sends only when the
+first succeeds. `parsePatch` refuses only a `schemas` list that lacks the PatchOp schema.
+
 The `scim_group` / `scim_group_member` tables have two writers, not one. A SCIM sync is
 the obvious one, but a group can also be embedded right on a resource instead of pushed on
 its own: `resource.ts`'s `groupDisplayNames` reads a SCIM User's `groups` attribute, and

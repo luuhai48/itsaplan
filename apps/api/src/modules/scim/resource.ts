@@ -221,8 +221,10 @@ export interface ScimPatchOperation {
 // here into one operation per attribute so callers handle a single shape.
 export function parsePatch(body: unknown): ScimPatchOperation[] {
   const doc = body as { schemas?: unknown; Operations?: unknown } | null;
-  const schemas = Array.isArray(doc?.schemas) ? doc.schemas : [];
-  if (!schemas.includes(PATCH_SCHEMA)) {
+  // Authentik 2026.8 leaves `schemas` out of its path-less replace, so only a list that
+  // names other schemas is refused.
+  const schemas = Array.isArray(doc?.schemas) ? doc.schemas : null;
+  if (schemas && !schemas.includes(PATCH_SCHEMA)) {
     throw new ScimError(400, `Body must carry the ${PATCH_SCHEMA} schema`, 'invalidSyntax');
   }
   if (!Array.isArray(doc?.Operations)) {

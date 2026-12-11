@@ -527,9 +527,10 @@ describe('SCIM users', () => {
       const { scim } = await setupScim();
       const created = await scim.scim.v2.Users.post(scimUserBody());
 
-      const res = await scim.scim.v2
-        .Users({ id: created.data!.id })
-        .patch({ Operations: [{ op: 'replace', path: 'active', value: false }] });
+      const res = await scim.scim.v2.Users({ id: created.data!.id }).patch({
+        schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
+        Operations: [{ op: 'replace', path: 'active', value: false }],
+      });
 
       expect(res.status).toBe(400);
       expect(res.error!.value).toMatchObject({ scimType: 'invalidSyntax' });

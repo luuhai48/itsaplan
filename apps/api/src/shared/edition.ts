@@ -12,6 +12,8 @@ import { auditTracker, recordSignIn } from '#modules/audit-log/record';
 import { budgetRefusal } from '#modules/agent-budgets/service';
 import { installWorkflowTriggers, startWorkflowSchedules } from '#modules/agent-workflows/triggers';
 import { setRunRefusal } from '#modules/agents/core/run-refusal';
+import { setAgentBuild } from '#modules/agents/core/agent-build';
+import { withToolSearch } from '#modules/agent-tool-search/build';
 import { setScopeKinds } from '#modules/sync/service';
 import { exaIntegration } from '#modules/exa/integration';
 import { httpServiceIntegration } from '#modules/http-tools/request';
@@ -35,6 +37,7 @@ export function applyEdition(): void {
   setExtraIntegrations([exaIntegration(), httpServiceIntegration()]);
   setToolSource(httpToolSource);
   setRunRefusal(budgetRefusal);
+  setAgentBuild(withToolSearch);
   installWorkflowTriggers();
   installMattermostPosts();
   installAgentBots();

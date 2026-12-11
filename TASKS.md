@@ -68,7 +68,7 @@ the upstream README; each feature is written here from scratch.
 
 ### Agent platform
 
-- [ ] Tool search: an internal agent gets a search tool and loads the other tools when it needs them (Mastra `ToolSearchProcessor`), so a short message does not send every tool schema
+- [x] Tool search: an internal agent gets a search tool and loads the other tools when it needs them (Mastra `ToolSearchProcessor`), so a short message does not send every tool schema
 - [ ] Agent memory per project: facts an agent learns are kept and reused across chats, and can be read and edited in settings
 - [ ] Approval before writes: an agent's deletes, or any of its writes, wait for a person to approve them in the inbox
 - [ ] Agent evaluations: a set of test prompts per agent, run after a model or prompt change to catch a worse answer before users do

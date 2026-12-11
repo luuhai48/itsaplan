@@ -75,9 +75,10 @@ included, and a team or project they owned alone passes to the workspace owner. 
 touches the account or its sessions. A deactivated person stays linked, so the provider can
 turn them back on, and `reconcile.ts` grants them nothing through the groups until then.
 
-The `god`-role account is refused (409), because nothing about the instance owner is
-provider-owned; set up per workspace, so is the workspace owner, who receives what a
-deprovisioned person owned alone. A create for an address the provider already linked
+Nothing about the `god`-role account is provider-owned. A create or update of it answers
+with the account as it is and writes nothing, so a provider that syncs every user of a group
+finishes its run; a delete is refused (409). Set up per workspace, the workspace owner is
+refused (409) too, since it receives what a deprovisioned person owned alone. A create for an address the provider already linked
 with an `externalId` is refused the same way — it is a retry, not a new person, and must not
 overwrite the link the first create wrote.
 

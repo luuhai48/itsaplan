@@ -197,10 +197,11 @@ export async function getScimUser(
 }
 
 // The role is what grants god mode, and nothing about the instance owner's standing is
-// the identity provider's to change.
-function assertNotGod(role: string | null, action: string): void {
-  if (role === 'god')
-    throw new ScimError(409, `An instance owner cannot be ${action} through SCIM`);
+// the identity provider's to change. A create or update of the instance owner answers
+// with the account as it is and writes nothing, so a provider that syncs every user of a
+// group does not fail its run over this one. A delete is refused.
+function isGod(role: string | null): boolean {
+  return role === 'god';
 }
 
 // The workspace owner runs its SCIM provisioning and receives what a deprovisioned
@@ -242,7 +243,7 @@ export async function createScimUser(
     .leftJoin(scimUser, linkOf(workspaceId))
     .where(and(emailEq(email), notAnAgent));
   if (existing) {
-    assertNotGod(existing.role, 'provisioned');
+    if (isGod(existing.role)) return (await getScimUser(workspaceId, existing.id))!;
     // A second create for an address this provider already linked is a retry, not a
     // new person — Okta repeats a create after a timeout — and must not silently
     // overwrite what the first one wrote with whatever the retry happens to carry.
@@ -312,7 +313,7 @@ export async function updateScimUser(
     .leftJoin(scimUser, linkOf(workspaceId))
     .where(and(eq(user.id, id), inWorkspace(workspaceId)));
   if (!target) return null;
-  assertNotGod(target.role, 'updated');
+  if (isGod(target.role)) return getScimUser(workspaceId, id);
   const wasActive = target.active !== false;
   const active = patch.active ?? wasActive;
   if (wasActive && !active) await assertNotWorkspaceOwner(workspaceId, id);
@@ -434,7 +435,9 @@ export async function deleteScimUser(workspaceId: number | null, id: string): Pr
   // An agent's bot user and an account outside the workspace are not part of its
   // SCIM user surface at all, so they answer the same way an unknown id does.
   if (!target) throw new ScimError(404, `User '${id}' not found`);
-  assertNotGod(target.role, 'deleted');
+  if (isGod(target.role)) {
+    throw new ScimError(409, 'An instance owner cannot be deleted through SCIM');
+  }
   if (workspaceId === null) {
     await deleteAccount(id);
     return;

@@ -313,9 +313,12 @@ provider decides which accounts are active, and god mode cannot deactivate or re
 Deactivating someone at the provider (`active: false`) keeps their teams and projects, but the
 account cannot sign in, and its sessions and API keys are refused until it is reactivated.
 Reactivating gives them the projects their groups grant. Deleting someone deletes the
-account, and the teams and projects they owned alone pass to the owner of their workspace. The
-instance owner is outside SCIM's reach, and a repeated create for an address the provider
-already linked answers "already exists" rather than overwriting the link.
+account, and the teams and projects they owned alone pass to the owner of their workspace. A
+repeated create for an address the provider already linked answers "already exists" rather than
+overwriting the link.
+
+The instance owner is outside SCIM's reach. A create or update of that account succeeds and
+changes nothing, so a group that includes the instance owner still syncs. A delete is refused.
 
 A pushed group grants nothing until you say what it is for: on the same page, open a group
 and add the projects its members should join, and the role they join on. A project belongs

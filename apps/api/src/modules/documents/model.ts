@@ -80,11 +80,8 @@ const documentFields = {
     t.String({
       maxLength: 250_000,
       description:
-        'The page as Markdown. Two fenced blocks are drawn instead of shown as code: a ' +
-        '```mermaid block as a Mermaid diagram (flowchart, sequenceDiagram, stateDiagram, ' +
-        'erDiagram, gantt, timeline), and a ```chart block holding a spec from create_chart ' +
-        'as that chart. Draw a flow, a process or an architecture as a diagram, not as ' +
-        'ASCII art, and numbers as a chart.',
+        'Markdown. A ```mermaid block renders as a diagram, a ```chart block (spec from ' +
+        'create_chart) as a chart. Use them over ASCII art and number tables.',
     }),
   ),
   contentJson: t.Optional(t.Nullable(t.Record(t.String(), t.Any()))),

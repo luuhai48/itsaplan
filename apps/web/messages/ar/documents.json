@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "تعديل المصدر",
-    "showChart": "عرض المخطط"
+    "showChart": "عرض المخطط",
+    "showDiagram": "عرض المخطط البياني",
+    "diagramError": "خطأ في المخطط"
   }
 }

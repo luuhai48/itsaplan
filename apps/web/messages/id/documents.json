@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "Edit sumber",
-    "showChart": "Tampilkan grafik"
+    "showChart": "Tampilkan grafik",
+    "showDiagram": "Tampilkan diagram",
+    "diagramError": "Kesalahan diagram"
   }
 }

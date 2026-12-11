@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "编辑源码",
-    "showChart": "显示图表"
+    "showChart": "显示图表",
+    "showDiagram": "显示图示",
+    "diagramError": "图示错误"
   }
 }

@@ -10,13 +10,15 @@ import {
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import ChartBlock from '@/components/common/chart/ChartBlock';
+import MermaidDiagram from '@/components/common/diagram/MermaidDiagram';
 import { parseChartSpec } from '@/utils/chartSpec';
 
-// A code block, or the chart a ```chart block holds. A block whose JSON is not a chart
-// spec stays code, so a half-written spec can still be edited.
+// A code block, or what a ```chart or ```mermaid block draws. A block that does not
+// draw stays code, so a half-written spec or diagram can still be edited.
 export default function DocumentCodeBlock({ node, editor }: NodeViewProps) {
   const t = useTranslations('documents.chart');
   const [editing, setEditing] = useState(false);
+  const [diagramError, setDiagramError] = useState<string | null>(null);
   // The page turns editable after the node view mounts, so it is read as state.
   const editable = useEditorState({ editor, selector: ({ editor }) => editor.isEditable });
   const language = (node.attrs.language as string | null) ?? null;
@@ -25,11 +27,13 @@ export default function DocumentCodeBlock({ node, editor }: NodeViewProps) {
     () => (language === 'chart' ? parseChartSpec(source) : null),
     [language, source],
   );
-  const showChart = spec !== null && !editing;
+  const diagram = language === 'mermaid' && source.trim() !== '';
+  const drawn = (spec !== null || diagram) && !editing;
+  const hideCode = drawn && !(diagram && diagramError);
 
   return (
     <NodeViewWrapper className="relative">
-      {spec && editable && (
+      {(spec || diagram) && editable && (
         <div data-chart-control contentEditable={false} className="mb-1 flex justify-end">
           <Button
             type="button"
@@ -38,21 +42,30 @@ export default function DocumentCodeBlock({ node, editor }: NodeViewProps) {
             className="h-7 text-xs"
             onClick={() => setEditing((value) => !value)}
           >
-            {editing ? t('showChart') : t('editSource')}
+            {editing ? t(diagram ? 'showDiagram' : 'showChart') : t('editSource')}
           </Button>
         </div>
       )}
-      {showChart && (
+      {drawn && (
         <div contentEditable={false} className="my-2">
-          <ChartBlock spec={spec} source={source} />
+          {spec ? (
+            <ChartBlock spec={spec} source={source} />
+          ) : (
+            <MermaidDiagram source={source} onError={setDiagramError} />
+          )}
         </div>
       )}
-      <pre className={showChart ? 'hidden' : undefined}>
+      <pre className={hideCode ? 'hidden' : undefined}>
         <NodeViewContent<'code'>
           as="code"
           className={language ? `language-${language}` : undefined}
         />
       </pre>
+      {drawn && diagram && diagramError && (
+        <p contentEditable={false} className="mt-1 text-xs text-destructive" dir="ltr">
+          {t('diagramError')}: {diagramError}
+        </p>
+      )}
     </NodeViewWrapper>
   );
 }

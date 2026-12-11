@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "Modifica sorgente",
-    "showChart": "Mostra grafico"
+    "showChart": "Mostra grafico",
+    "showDiagram": "Mostra diagramma",
+    "diagramError": "Errore nel diagramma"
   }
 }

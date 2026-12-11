@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "Kaynağı düzenle",
-    "showChart": "Grafiği göster"
+    "showChart": "Grafiği göster",
+    "showDiagram": "Diyagramı göster",
+    "diagramError": "Diyagram hatası"
   }
 }

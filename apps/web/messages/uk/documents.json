@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "Змінити код",
-    "showChart": "Показати діаграму"
+    "showChart": "Показати діаграму",
+    "showDiagram": "Показати схему",
+    "diagramError": "Помилка схеми"
   }
 }

@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "소스 편집",
-    "showChart": "차트 보기"
+    "showChart": "차트 보기",
+    "showDiagram": "다이어그램 보기",
+    "diagramError": "다이어그램 오류"
   }
 }

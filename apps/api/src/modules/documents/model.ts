@@ -76,7 +76,17 @@ export const listDocumentsQuery = t.Object({
 
 const documentFields = {
   title: t.Optional(t.String({ maxLength: 255 })),
-  content: t.Optional(t.String({ maxLength: 250_000 })),
+  content: t.Optional(
+    t.String({
+      maxLength: 250_000,
+      description:
+        'The page as Markdown. Two fenced blocks are drawn instead of shown as code: a ' +
+        '```mermaid block as a Mermaid diagram (flowchart, sequenceDiagram, stateDiagram, ' +
+        'erDiagram, gantt, timeline), and a ```chart block holding a spec from create_chart ' +
+        'as that chart. Draw a flow, a process or an architecture as a diagram, not as ' +
+        'ASCII art, and numbers as a chart.',
+    }),
+  ),
   contentJson: t.Optional(t.Nullable(t.Record(t.String(), t.Any()))),
   icon: t.Optional(t.Nullable(t.String({ maxLength: 64 }))),
   metadata: t.Optional(t.Record(t.String(), t.Any())),

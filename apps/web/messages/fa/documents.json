@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "ویرایش منبع",
-    "showChart": "نمایش نمودار"
+    "showChart": "نمایش نمودار",
+    "showDiagram": "نمایش نمودار جریان",
+    "diagramError": "خطای نمودار"
   }
 }

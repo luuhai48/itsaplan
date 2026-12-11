@@ -451,6 +451,8 @@
   },
   "chart": {
     "editSource": "Sửa mã nguồn",
-    "showChart": "Hiện biểu đồ"
+    "showChart": "Hiện biểu đồ",
+    "showDiagram": "Hiện sơ đồ",
+    "diagramError": "Lỗi sơ đồ"
   }
 }

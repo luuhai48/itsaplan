@@ -66,7 +66,7 @@ export default function AgentRunItem({
           )}
           <AgentRunBlock label={t('task')} value={run.prompt} />
           <AgentRunBlock label={t('error')} value={run.lastError} />
-          <AgentRunBlock label={t('result')} value={run.output} />
+          <AgentRunBlock label={t('result')} value={run.output} markdown />
           {run.kind === 'internal' && issueId != null ? (
             <AgentRunTrace issueId={issueId} runId={run.id} />
           ) : null}

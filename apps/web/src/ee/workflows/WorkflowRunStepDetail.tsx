@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import CopyButton from '@/components/common/CopyButton';
+import Markdown from '@/components/common/Markdown';
 import WorkflowStepStatus from './WorkflowStepStatus';
 import type { WorkflowRunStep } from './useWorkflows';
 
@@ -65,9 +66,11 @@ export default function WorkflowRunStepDetail({ step }: { step: WorkflowRunStep 
                 {t('error')}: {step.error}
               </p>
             )}
-            <p dir="auto" className={TEXT}>
-              {step.output ?? (step.error ? '' : t('noOutput'))}
-            </p>
+            {step.output ? (
+              <Markdown>{step.output}</Markdown>
+            ) : (
+              !step.error && <p className={TEXT}>{t('noOutput')}</p>
+            )}
           </div>
         </section>
       </div>

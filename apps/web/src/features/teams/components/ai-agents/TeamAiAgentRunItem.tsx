@@ -87,7 +87,7 @@ export default function TeamAiAgentRunItem({
           {r.status === 'failed' && r.lastError && (
             <AgentRunBlock label={t('error')} value={r.lastError} />
           )}
-          {r.output && <AgentRunBlock label={t('result')} value={r.output} />}
+          {r.output && <AgentRunBlock label={t('result')} value={r.output} markdown />}
           {r.executionState === 'queued' && (
             <AgentRunBlock label={t('queue')} value={queueDetail(r, tRuns)} />
           )}

@@ -68,6 +68,7 @@ export function SettingsScheduleRunRow({
           <SettingsScheduleRunBlock
             label={run.lastError ? t('error') : t('result')}
             value={run.lastError ?? run.output ?? t('noOutput')}
+            markdown={!run.lastError && !!run.output}
           />
           {run.kind === 'external' && <AgentRunExternalTrace run={run} />}
         </div>

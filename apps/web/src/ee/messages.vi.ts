@@ -12,6 +12,7 @@ export const cloudMessagesVi: typeof cloudMessages = {
     },
   },
   zuna: {
+    source: { label: 'Mã nguồn' },
     mattermost: {
       title: 'Mattermost',
       description:

@@ -11,12 +11,12 @@ the upstream README; each feature is written here from scratch.
 - [x] `apps/web/src/ee/` entry, `@/cloud` resolves to it through `apps/web/tsconfig.json`
 - [x] `proEdition` in `ee/proEdition.ts`, on with `EDITION=pro`
 - [x] Brand: Zuna (`ee/brand.ts`), placeholder Z mark and `public/zuna-icon.svg`
-- [ ] Zuna logo: replace the placeholder mark and tab icon
+- [ ] ~~Zuna logo: replace the placeholder mark and tab icon~~ not needed for now, the placeholder stays
 - [x] Edition gate: `EDITION=pro` env flag, read by api (`shared/edition.ts`) and web (`RuntimeEnv`)
 - [x] API `Limits` provider: none needed, the core's `NO_LIMITS` already gives a self-hosted instance no ceilings. Add one in `applyEdition()` (`shared/edition.ts`) if Zuna is hosted with plans
-- [ ] AGPL-3.0 section 13: offer the source to every user of the interface (link to `github.com/luuhai48/itsaplan`); sidebar link removed, needs another place
-- [ ] CI on the fork: enable Actions, check `.github/workflows/ci.yml` runs
-- [ ] Docker images of the edition built and tested
+- [x] AGPL-3.0 section 13: a "Source code" link to `github.com/luuhai48/itsaplan` at the bottom of the app sidebar, for every user (`ee/SidebarFooterAction.tsx`, `SOURCE_URL` in `ee/brand.ts`)
+- [ ] ~~CI on the fork: enable Actions, check `.github/workflows/ci.yml` runs~~ not needed: the container test gate runs locally before a release
+- [x] Docker images of the edition built and tested: the container test gate passes, and the four images boot on a fresh database with `EDITION=pro`. `local/push-images.sh` (not in git) pushes them to the Harbor registry, tagged `<version>-pro`
 
 ## Tracker
 

@@ -13,6 +13,7 @@ export const cloudMessages = {
     },
   },
   zuna: {
+    source: { label: 'Source code' },
     mattermost: {
       title: 'Mattermost',
       description:

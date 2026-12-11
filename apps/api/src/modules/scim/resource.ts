@@ -216,6 +216,9 @@ export interface ScimPatchOperation {
   value?: unknown;
 }
 
+// RFC 7643 §3.1: attributes no client writes.
+const READ_ONLY_ATTRIBUTES = new Set(['schemas', 'id', 'meta']);
+
 // Normalises a PatchOp body into operations with a lower-cased op. Entra sends a
 // path-less `replace` whose value is an object of attributes, which is expanded
 // here into one operation per attribute so callers handle a single shape.
@@ -241,6 +244,8 @@ export function parsePatch(body: unknown): ScimPatchOperation[] {
     const path = typeof entry.path === 'string' ? entry.path : undefined;
     if (!path && op !== 'remove' && entry.value && typeof entry.value === 'object') {
       for (const [key, value] of Object.entries(entry.value as Record<string, unknown>)) {
+        // Authentik sends the whole resource here, read-only attributes included.
+        if (READ_ONLY_ATTRIBUTES.has(key.toLowerCase())) continue;
         out.push({ op, path: key, value });
       }
       continue;

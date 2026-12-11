@@ -91,6 +91,9 @@ nothing for a provider that sends the filter form.
 A PATCH body may leave out `schemas`: Authentik 2026.8 sends its path-less `replace` of a
 group's name that way, and adds the members in a second PATCH that it sends only when the
 first succeeds. `parsePatch` refuses only a `schemas` list that lacks the PatchOp schema.
+Authentik's group update is one path-less `replace` holding the whole group, `schemas`,
+`id` and `meta` included. `parsePatch` drops those three read-only attributes (RFC 7643
+§3.1) when it splits a path-less `replace`, so the handlers see only what they write.
 
 The `scim_group` / `scim_group_member` tables have two writers, not one. A SCIM sync is
 the obvious one, but a group can also be embedded right on a resource instead of pushed on

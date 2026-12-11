@@ -201,6 +201,37 @@ describe('SCIM groups', () => {
       expect(res.data).toMatchObject({ displayName: 'Platform' });
     });
 
+    // Authentik 2026.8 updates a group with the whole resource in one path-less replace,
+    // read-only attributes included.
+    it('replaces name and members from a whole group sent as one replace', async () => {
+      const { scim } = await setupScim();
+      const ada = await scim.scim.v2.Users.post(scimUserBody());
+      const grace = await scim.scim.v2.Users.post(scimUserBody({ userName: 'grace@example.com' }));
+      const created = await scim.scim.v2.Groups.post(
+        groupBody({ members: [{ value: ada.data!.id }] }),
+      );
+
+      const res = await scim.scim.v2.Groups({ id: created.data!.id }).patch({
+        Operations: [
+          {
+            op: 'replace',
+            value: {
+              schemas: ['urn:ietf:params:scim:schemas:core:2.0:Group'],
+              id: created.data!.id,
+              meta: { resourceType: 'Group' },
+              displayName: 'Platform',
+              externalId: 'idp-group-1',
+              members: [{ value: grace.data!.id }],
+            },
+          },
+        ],
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.data).toMatchObject({ displayName: 'Platform', externalId: 'idp-group-1' });
+      expect(res.data!.members.map((m) => m.value)).toEqual([grace.data!.id]);
+    });
+
     it('refuses an attribute it cannot write', async () => {
       const { scim } = await setupScim();
       const created = await scim.scim.v2.Groups.post(groupBody());

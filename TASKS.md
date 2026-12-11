@@ -16,7 +16,7 @@ the upstream README; each feature is written here from scratch.
 - [x] API `Limits` provider: none needed, the core's `NO_LIMITS` already gives a self-hosted instance no ceilings. Add one in `applyEdition()` (`shared/edition.ts`) if Zuna is hosted with plans
 - [x] AGPL-3.0 section 13: a "Source code" link to `github.com/luuhai48/itsaplan` at the bottom of the app sidebar, for every user (`ee/SidebarFooterAction.tsx`, `SOURCE_URL` in `ee/brand.ts`)
 - [ ] ~~CI on the fork: enable Actions, check `.github/workflows/ci.yml` runs~~ not needed: the container test gate runs locally before a release
-- [x] Docker images of the edition built and tested: the container test gate passes, and the four images boot on a fresh database with `EDITION=pro`. `local/push-images.sh` (not in git) pushes them to the Harbor registry, tagged `<version>-pro`
+- [x] Docker images of the edition built and tested: the container test gate passes, and the four images boot on a fresh database with `EDITION=pro`. `scripts/push-images.sh` pushes them to the Harbor registry, tagged `<version>-pro` or `TAG`
 
 ## Tracker
 

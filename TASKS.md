@@ -55,6 +55,21 @@ the upstream README; each feature is written here from scratch.
 
 ### AI knowledge
 
+Workspace knowledge base (KB), spec in `docs/dev/knowledge-base.md`:
+
+- [x] Tables, access, the on/off switch and the editor list (`modules/knowledge`). The workspace owner turns it on and picks editors; owner and admins edit, and only they delete a page; every member of a team of the workspace reads
+- [x] Pages: tree, page CRUD, archive and restore with the pages under it, revisions with restore
+- [x] Agent Knowledge setting (`ee/knowledge/AgentKnowledgeSection.tsx`) and KB tools on keywords. A run works with the reach of the person who started it; a schedule, status or event run with no person uses the agent's access; other work with no person gets no tools. A pattern check refuses an agent write with secrets or personal data
+- [x] Reading pages in the Docs layout under `/workspaces/:id/knowledge`: Settings home with the switch, `pages/:id` with the editor and 1.5 s autosave, `archived`. A member who is not a workspace manager sees only the Knowledge section. Tested with a plain member account, as reader and as editor
+- [ ] Live editing of a KB page by several people at once
+- [ ] Assets: images and files in a KB page
+- [ ] Upload: a PDF, Office file or archive converts to pages; a match of the pattern check marks it "needs review"
+- [ ] Vector database in the compose files, the Helm chart, development setup and tests
+- [ ] Indexing: triggers, queue and the worker job that embeds changed pages and issues
+- [ ] Search by meaning: `kb_search` on vectors, the search box on the reading page, indexing status
+- [ ] Measure on real data: time of the first full index, answers to 20 real questions
+- [ ] Decide: a status or event schedule run can be started by a member who may not edit the KB, and its agent may write to the KB. Make those runs read-only, or check the KB reach of the person who started them
+
 - [ ] Semantic search over issues, comments, Docs and notes by meaning. Needs pgvector: a Postgres image with it in every compose file and the Helm chart. A worker job embeds what changed; the embedding provider is set in god mode. Today agents find content by keywords only: issues with typo tolerance, Docs by substring, notes not at all
 - [ ] Ask the project: a question is answered from Docs, issues, comments and notes, with links to the sources. An internal agent gets one `search_knowledge` tool over the projects it works in. After semantic search
 - [ ] Docs from issues: release notes or a changelog page from the issues closed in a cycle or release

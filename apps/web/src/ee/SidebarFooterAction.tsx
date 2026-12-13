@@ -1,25 +1,31 @@
 'use client';
 
-import { Code } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
-import { SOURCE_URL } from './brand';
+import SidebarNavItem from '@/components/layout/SidebarNavItem';
+import { SidebarMenu } from '@/components/ui/sidebar';
+import { knowledgePath } from './knowledge/knowledgePaths';
+import { useReadableKnowledge } from './knowledge/useKnowledgePages';
 
-// A link to this fork's source for every user of the interface, which AGPL-3.0 section 13
-// asks of a modified version people use over a network. The core's Pro button is for its
-// own editions, so Zuna shows this in its place.
+// One link to each knowledge base the user may read, named by its workspace when there are
+// several. The core's Pro button is for its own editions, so Zuna shows these in its place.
 export default function SidebarFooterAction() {
-  const t = useTranslations('zuna.source');
+  const t = useTranslations('zuna.knowledge');
+  const { data: readable = [] } = useReadableKnowledge();
+  if (readable.length === 0) return null;
+
   return (
     <SidebarMenu>
-      <SidebarMenuItem>
-        <SidebarMenuButton asChild size="sm" tooltip={t('label')}>
-          <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">
-            <Code />
-            <span>{t('label')}</span>
-          </a>
-        </SidebarMenuButton>
-      </SidebarMenuItem>
+      {readable.map((kb) => (
+        <SidebarNavItem
+          key={kb.workspaceId}
+          href={knowledgePath(kb.workspaceId)}
+          icon={BookOpen}
+          label={readable.length > 1 ? `${t('title')} · ${kb.name}` : t('title')}
+          active={false}
+          disabled={false}
+        />
+      ))}
     </SidebarMenu>
   );
 }

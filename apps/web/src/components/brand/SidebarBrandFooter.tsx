@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { BrandMark, useBrand } from '@/cloud';
+import { BrandMark, SidebarBrandAction, useBrand } from '@/cloud';
 import { useOnboardingTour } from '@/context/onboardingTour';
 import ReleaseHistory from '@/features/whats-new/components/ReleaseHistory';
 import { useSession } from '@/lib/auth-client';
@@ -82,6 +82,7 @@ export default function SidebarBrandFooter() {
       <div className={layout}>
         {mark}
         {content}
+        <SidebarBrandAction />
       </div>
     );
   }
@@ -97,6 +98,7 @@ export default function SidebarBrandFooter() {
         >
           {content}
         </button>
+        <SidebarBrandAction />
       </div>
       {showUpdates && <ReleaseHistory status={status} onClose={() => setShowUpdates(false)} />}
     </>

@@ -35,21 +35,21 @@ afterEach(async () => {
   dom.window.close();
 });
 
-describe('SidebarFooterAction', () => {
+describe('SidebarBrandAction', () => {
   it('links every user to the source of this fork', async () => {
-    const { default: SidebarFooterAction } = await import('./SidebarFooterAction');
+    const { default: SidebarBrandAction } = await import('./SidebarBrandAction');
     await act(async () =>
       root.render(
         <NextIntlClientProvider locale="en" timeZone="UTC" messages={cloudMessages}>
           <SidebarProvider>
-            <SidebarFooterAction />
+            <SidebarBrandAction />
           </SidebarProvider>
         </NextIntlClientProvider>,
       ),
     );
     const link = document.querySelector('a')!;
     assert.equal(link.getAttribute('href'), 'https://github.com/luuhai48/itsaplan');
-    assert.equal(link.textContent, 'Source code');
+    assert.equal(link.getAttribute('aria-label'), 'Source code');
     assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
   });
 });

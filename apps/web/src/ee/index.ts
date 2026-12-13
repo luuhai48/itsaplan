@@ -9,6 +9,7 @@ export { cloudMessages, loadCloudMessages } from './messages';
 export { default as IssueSectionExtras } from './IssueSectionExtras';
 export { default as proEdition } from './proEdition';
 export { default as serverBrand } from './serverBrand';
+export { default as SidebarBrandAction } from './SidebarBrandAction';
 export { default as SidebarFooterAction } from './SidebarFooterAction';
 export { default as useBrand } from './useBrand';
 export { default as useProjectSettingsSections } from './useProjectSettingsSections';

@@ -359,8 +359,8 @@ export async function deleteAgentSchedule(
   return true;
 }
 
-// A paused schedule runs too: a person asked for this run. A schedule of an issue type runs
-// on the issue given, as if its event had just happened to it.
+// A paused schedule runs too: a person asked for this run, and it works for them. A schedule
+// of an issue type runs on the issue given, as if its event had just happened to it.
 export async function enqueueManualScheduleRun(
   projectId: number,
   scheduleId: number,
@@ -387,7 +387,7 @@ export async function enqueueManualScheduleRun(
       .where(and(eq(issue.id, issueId), eq(issue.projectId, projectId)));
     if (!row) throw new HttpError(400, 'Select an issue of this project');
     const lead = `Run by hand on work item ${row.identifier}: "${row.title}".`;
-    const { startedByUserId, parentRunId } = await runOrigin(actorUserId);
+    const { requestedByUserId, startedByUserId, parentRunId } = await runOrigin(actorUserId);
     const [run] = await db
       .insert(agentRun)
       .values({
@@ -397,6 +397,7 @@ export async function enqueueManualScheduleRun(
         scheduleId,
         trigger: 'manual',
         threadId: runThreadId({ agentId: schedule.agentId, issueId }),
+        requestedByUserId,
         startedByUserId,
         parentRunId,
         rootRunId: rootRunOf(parentRunId),
@@ -407,7 +408,7 @@ export async function enqueueManualScheduleRun(
       .returning({ id: agentRun.id });
     return run.id;
   }
-  const { startedByUserId, parentRunId } = await runOrigin(actorUserId);
+  const { requestedByUserId, startedByUserId, parentRunId } = await runOrigin(actorUserId);
   const [run] = await db
     .insert(agentRun)
     .values({
@@ -416,6 +417,7 @@ export async function enqueueManualScheduleRun(
       scheduleId,
       trigger: 'manual',
       threadId: runThreadId({ agentId: schedule.agentId, scheduleId }),
+      requestedByUserId,
       startedByUserId,
       parentRunId,
       rootRunId: rootRunOf(parentRunId),

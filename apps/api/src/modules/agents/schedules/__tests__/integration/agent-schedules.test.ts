@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach } from 'bun:test';
+import { agentRun, db } from '@repo/db';
+import { eq } from 'drizzle-orm';
 import { apiKeyApi, authedApi, type Api, createProject } from '#tests/helpers/app';
 import { signUpTestUser } from '#tests/helpers/auth';
 import { resetDb } from '#tests/helpers/db';
@@ -16,7 +18,7 @@ async function setup() {
   const owner = await signUpTestUser({ name: 'Owner' });
   const asOwner = authedApi(owner.cookie);
   await createProject(asOwner, { key: 'MKT', name: 'Marketing' });
-  return { asOwner };
+  return { owner, asOwner };
 }
 
 async function makeAgent(
@@ -296,6 +298,18 @@ describe('agent schedules', () => {
       prompt: 'Triage the new issues.',
       output: null,
       finishedAt: null,
+    });
+  });
+
+  it('queues a manual run for the person who runs it', async () => {
+    const { owner, asOwner } = await setup();
+    const created = await createSchedule(asOwner, await makeAgent(asOwner));
+
+    const run = await schedules(asOwner)({ scheduleId: created.data!.id }).run.post();
+    const [row] = await db.select().from(agentRun).where(eq(agentRun.id, run.data!.runId));
+    expect(row).toMatchObject({
+      requestedByUserId: owner.userId,
+      startedByUserId: owner.userId,
     });
   });
 

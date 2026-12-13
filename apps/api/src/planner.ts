@@ -9,6 +9,7 @@ import { workspaceDashboardRoutes } from './modules/workspace-dashboard';
 import { agentAnalyticsExtrasRoutes } from './modules/agent-analytics-extras';
 import { agentBudgetRoutes } from './modules/agent-budgets';
 import { agentWorkflowRoutes } from './modules/agent-workflows';
+import { knowledgeRoutes } from './modules/knowledge';
 import { httpToolRoutes } from './modules/http-tools';
 import { issueSummaryRoutes } from './modules/issue-summary';
 import { mattermostRoutes } from './modules/mattermost';
@@ -98,6 +99,7 @@ export const planner = new Elysia({ name: 'planner' })
   .use(issueSummaryRoutes)
   .use(auditLogRoutes)
   .use(mattermostRoutes)
+  .use(knowledgeRoutes)
   .use(memberRoutes)
   .use(roleRoutes)
   .use(inviteRoutes)

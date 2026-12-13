@@ -31,6 +31,7 @@ export default function useWorkspaceSections(
 ): WorkspaceSection[] {
   const t = useTranslations('sections.previews');
   const tTeams = useTranslations('teams.workspace');
+  if (!workspace.role) return core;
   const afterQueue = core.findIndex((section) => section.id === 'queue') + 1;
   const sections: WorkspaceSection[] = [
     {

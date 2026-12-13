@@ -1255,6 +1255,8 @@ describe('ai agents', () => {
   it('exposes agent management and the run to MCP', () => {
     const untagged = untaggedRoutes((route) => route.includes('/ai-agents'));
     expect(untagged).toEqual([
+      'GET /teams/:teamId/ai-agents/:agentId/knowledge',
+      'PUT /teams/:teamId/ai-agents/:agentId/knowledge',
       'GET /teams/:teamId/ai-agents/:agentId/runs',
       'GET /teams/:teamId/ai-agents/:agentId/traces',
       'GET /teams/:teamId/ai-agents/:agentId/traces/:traceId',

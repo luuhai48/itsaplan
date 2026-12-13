@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { SlidersHorizontal, Sparkles, Wrench } from 'lucide-react';
 import type { TeamProjectOption } from '@/lib/api/endpoints/teams';
 import type { AgentTool, AiAgent } from '@/lib/api/endpoints/agents';
@@ -69,6 +69,7 @@ export default function TeamAiAgentFields({
   onRevealedKey,
   joinsNewProjects,
   onJoinsNewProjectsChange,
+  extraSections,
 }: {
   value: AgentFormValue;
   onChange: (patch: Partial<AgentFormValue>) => void;
@@ -102,6 +103,8 @@ export default function TeamAiAgentFields({
   onRevealedKey: (apiKey: string | null) => void;
   joinsNewProjects: boolean;
   onJoinsNewProjectsChange?: (on: boolean) => void;
+  // A build's own sections of an internal agent, after the core's.
+  extraSections?: ReactNode;
 }) {
   const t = useTranslations('teams.agents');
   const tCommon = useTranslations('common');
@@ -399,6 +402,7 @@ export default function TeamAiAgentFields({
           actionsSection,
           skillsSection,
           toolsSection,
+          <Fragment key="extras">{extraSections}</Fragment>,
         ];
 
   // Full width: one readable column of sections, scrolling inside this component so

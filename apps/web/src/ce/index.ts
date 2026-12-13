@@ -4,6 +4,7 @@
 export { default as activityActionIcons } from './activityActionIcons';
 export { default as actorSourceIcons } from './actorSourceIcons';
 export { default as AgentAnalyticsExtras } from './AgentAnalyticsExtras';
+export { default as AgentSectionExtras } from './AgentSectionExtras';
 export { default as agentActionGroupIcons } from './agentActionGroupIcons';
 export { default as BrandMark } from './BrandMark';
 export { default as BrandPanel } from './BrandPanel';
@@ -32,6 +33,7 @@ export { default as useGodSectionsOff } from './useGodSectionsOff';
 export { default as useImportSources } from './useImportSources';
 export { default as useProjectSettingsSections } from './useProjectSettingsSections';
 export { default as useToolSources } from './useToolSources';
+export { default as useWorkspaceGuestSection } from './useWorkspaceGuestSection';
 export { default as useWorkspaceSections } from './useWorkspaceSections';
 export { default as WorkspaceLocked } from './WorkspaceLocked';
 export { default as WorkspaceRailActions } from './WorkspaceRailActions';

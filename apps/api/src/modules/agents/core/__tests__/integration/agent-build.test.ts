@@ -137,6 +137,7 @@ describe('agent build extension', () => {
         runId: expect.any(Number),
         trigger: 'delegation',
         issueId: issue.id,
+        userId: null,
       },
     ]);
     expect(systemSent()).toContain('Follow the house rules.');
@@ -165,6 +166,7 @@ describe('agent build extension', () => {
         runId: undefined,
         trigger: undefined,
         issueId: undefined,
+        userId: owner.userId,
       },
     ]);
   });

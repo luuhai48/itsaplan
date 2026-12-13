@@ -14,6 +14,7 @@ import { installWorkflowTriggers, startWorkflowSchedules } from '#modules/agent-
 import { setRunRefusal } from '#modules/agents/core/run-refusal';
 import { setAgentBuild } from '#modules/agents/core/agent-build';
 import { withToolSearch } from '#modules/agent-tool-search/build';
+import { withKnowledge } from '#modules/knowledge/tools';
 import { setScopeKinds } from '#modules/sync/service';
 import { exaIntegration } from '#modules/exa/integration';
 import { httpServiceIntegration } from '#modules/http-tools/request';
@@ -37,7 +38,7 @@ export function applyEdition(): void {
   setExtraIntegrations([exaIntegration(), httpServiceIntegration()]);
   setToolSource(httpToolSource);
   setRunRefusal(budgetRefusal);
-  setAgentBuild(withToolSearch);
+  setAgentBuild(async (config, work) => withToolSearch(await withKnowledge(config, work)));
   installWorkflowTriggers();
   installMattermostPosts();
   installAgentBots();

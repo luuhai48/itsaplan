@@ -159,6 +159,7 @@ async function buildAgent(
       runId: opts.runId,
       trigger: opts.trigger,
       issueId: opts.issueId,
+      userId: work.initiator,
       routeTools: (names) => buildNamedRouteTools(project, apiKey, names, work),
     }),
   );

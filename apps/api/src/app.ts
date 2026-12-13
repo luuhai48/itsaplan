@@ -230,6 +230,10 @@ export const app = new Elysia()
                 description: 'A workspace Mattermost server and the channels its projects post to',
               },
               {
+                name: 'Knowledge',
+                description: "A workspace's knowledge base and the agents that reach it",
+              },
+              {
                 name: 'HTTP Tools',
                 description: "A team's own tools, each one request to a service",
               },

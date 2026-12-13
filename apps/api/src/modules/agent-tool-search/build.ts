@@ -1,7 +1,7 @@
 import type { AgentConfig } from '@mastra/core/agent';
 import { ToolSearchProcessor } from '@mastra/core/processors';
 
-// Tools the core prompts tell the agent to call by name, so they are always sent.
+// Tools the prompts tell the agent to call by name, so they are always sent.
 const ALWAYS_SENT = new Set([
   'get_current_date',
   'read_skill',
@@ -14,6 +14,7 @@ const ALWAYS_SENT = new Set([
   'add_document_comment',
   'read_chat_attachment',
   'prepare_issue_import',
+  'kb_search',
 ]);
 
 // Below this many searchable tools a search turn costs more than sending their schemas.

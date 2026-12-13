@@ -28,10 +28,12 @@ export function useWorkspacesQuery() {
   return useQuery({ queryKey: qk.workspaces, queryFn: () => listWorkspaces() });
 }
 
-export function useWorkspaceQuery(workspaceId: number) {
+// Only the workspace's owner and admins read it, so `enabled` is false for anyone else.
+export function useWorkspaceQuery(workspaceId: number, enabled = true) {
   return useQuery({
     queryKey: qk.workspace(workspaceId),
     queryFn: () => getWorkspace(workspaceId),
+    enabled,
   });
 }
 

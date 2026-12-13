@@ -16,13 +16,14 @@ import { useWorkspaceQuery } from '@/services/workspaces.service';
 
 // Grouped in menu order, so the first entry, the page a workspace opens on
 // (WorkspaceFirstSection), is the first of the top group.
-// Only the workspace's owner and its admins open them (WorkspaceLayout), and both read
-// what the agents spent, keep its project templates and set the model prices it is costed at.
+// The core's are for the workspace's owner and its admins, who both read what the agents
+// spent, keep its project templates and set the model prices it is costed at. Anyone else
+// gets only what the build adds for them (WorkspaceLayout).
 export function useWorkspaceSettingsSections(workspace: WorkspaceSummary): WorkspaceSection[] {
   const t = useTranslations('teams.workspace');
   const tSections = useTranslations('teams.sections');
-  const detail = useWorkspaceQuery(workspace.id).data;
-  const sections = useWorkspaceSections(workspace, [
+  const detail = useWorkspaceQuery(workspace.id, workspace.role !== null).data;
+  const core: WorkspaceSection[] = [
     { id: 'queue', label: t('queue.title'), icon: Clock3, group: 'overview' },
     { id: 'agent-usage', label: t('agentUsage.title'), icon: Coins, group: 'overview' },
     {
@@ -53,7 +54,8 @@ export function useWorkspaceSettingsSections(workspace: WorkspaceSummary): Works
           },
         ]
       : []),
-  ]);
+  ];
+  const sections = useWorkspaceSections(workspace, workspace.role ? core : []);
   return WORKSPACE_SECTION_GROUPS.flatMap((group) =>
     sections.filter((section) => section.group === group),
   );

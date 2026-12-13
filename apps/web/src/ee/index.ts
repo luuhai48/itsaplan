@@ -3,6 +3,7 @@
 // precedence over the same name from `export *`.
 export * from '../ce';
 export { default as AgentAnalyticsExtras } from './AgentAnalyticsExtras';
+export { default as AgentSectionExtras } from './AgentSectionExtras';
 export { default as BrandMark } from './BrandMark';
 export { default as godSections } from './godSections';
 export { cloudMessages, loadCloudMessages } from './messages';
@@ -15,4 +16,5 @@ export { default as useBrand } from './useBrand';
 export { default as useProjectSettingsSections } from './useProjectSettingsSections';
 export { default as WorkspaceRailActions } from './WorkspaceRailActions';
 export { default as useToolSources } from './http-tools/useToolSources';
+export { default as useWorkspaceGuestSection } from './knowledge/useWorkspaceGuestSection';
 export { default as useWorkspaceSections } from './useWorkspaceSections';

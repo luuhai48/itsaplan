@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { useAgentCan, useAgentSection } from '../../context/agentSection';
 import { AgentSkillsPanel } from './AgentSkillsPanel';
 import { AgentToolsPanel } from './AgentToolsPanel';
+import { AgentSectionExtras } from '@/cloud';
 import TeamAiAgentFields, { AGENT_EXPANDED_WIDTH } from './TeamAiAgentFields';
 import {
   initialAgentValue,
@@ -267,6 +268,7 @@ export function AgentSheetForm({
       onRevealedKey={setRevealedKey}
       joinsNewProjects={joinsNewProjects ?? false}
       onJoinsNewProjectsChange={canEditDefaults ? setJoinsNewProjects : undefined}
+      extraSections={agent && <AgentSectionExtras teamId={teamId} agent={agent} />}
     />
   );
 

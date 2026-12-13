@@ -65,6 +65,20 @@ const routes: Record<string, AuditRoute> = {
     action: 'workspace.discord.updated',
     scope: 'workspace',
   },
+  'PUT /workspaces/:workspaceId/knowledge': {
+    action: 'workspace.knowledge.changed',
+    scope: 'workspace',
+    keep: ['enabled'],
+  },
+  'PUT /workspaces/:workspaceId/knowledge/editors': {
+    action: 'workspace.knowledge.editors_changed',
+    scope: 'workspace',
+    keep: ['userIds'],
+  },
+  'DELETE /knowledge/:workspaceId/pages/:pageId': {
+    action: 'knowledge.page.deleted',
+    scope: 'workspace',
+  },
   'PUT /workspaces/:workspaceId/agent-budgets': {
     action: 'workspace.ai_budgets.updated',
     scope: 'workspace',
@@ -121,6 +135,11 @@ const routes: Record<string, AuditRoute> = {
   'POST /teams/:teamId/ai-agents/:agentId/invocation-secret': {
     action: 'agent.invocation_secret_created',
     scope: 'team',
+  },
+  'PUT /teams/:teamId/ai-agents/:agentId/knowledge': {
+    action: 'agent.knowledge_changed',
+    scope: 'team',
+    keep: ['access'],
   },
   'PUT /teams/:teamId/ai-agents/:agentId/projects': {
     action: 'agent.projects_changed',

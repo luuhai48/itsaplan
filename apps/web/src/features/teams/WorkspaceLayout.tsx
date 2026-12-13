@@ -1,28 +1,34 @@
 'use client';
 
 import { useEffect, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSelectedLayoutSegments } from 'next/navigation';
 import { manageTeamsPath, teamPath } from '@/utils/paths';
 import { useTeamsQuery } from '@/services/teams.service';
 import { useWorkspacesQuery } from '@/services/workspaces.service';
-import { WorkspaceLocked } from '@/cloud';
+import { useWorkspaceGuestSection, WorkspaceLocked } from '@/cloud';
 import { useRouteWorkspaceId } from './hooks/useRouteWorkspaceId';
 
-// One workspace the caller manages, as the section open beside the rails. A workspace
-// they do not manage opens their first team in it, or the teams when they have none. A
-// locked one shows that it is locked.
+// One workspace the caller manages, as the section open beside the rails. Someone the build gives
+// a section of it opens that section only; the workspace's own path sends them there. Anyone else
+// opens their first team in it, or the teams when they have none. A locked one shows that it is
+// locked.
 export default function WorkspaceLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const workspaceId = useRouteWorkspaceId();
   const { data } = useWorkspacesQuery();
   const teams = useTeamsQuery().data;
-  const workspace = data?.find((entry) => entry.id === workspaceId && entry.role !== null);
+  const guestSection = useWorkspaceGuestSection(workspaceId);
+  const section = useSelectedLayoutSegments()[0] ?? null;
+  const guestHere = guestSection != null && (section === null || section === guestSection);
+  const workspace = data?.find(
+    (entry) => entry.id === workspaceId && (entry.role !== null || guestHere),
+  );
 
   useEffect(() => {
-    if (!data || workspace || !teams) return;
+    if (!data || workspace || !teams || guestSection === undefined) return;
     const first = teams.find((team) => team.workspaceId === workspaceId);
     router.replace(first ? teamPath(first.ref) : manageTeamsPath());
-  }, [data, workspace, teams, workspaceId, router]);
+  }, [data, workspace, teams, guestSection, workspaceId, router]);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col">

@@ -16,4 +16,6 @@ export interface WorkspaceSection {
   group: WorkspaceSectionGroup;
   badge?: string;
   Component?: ComponentType<{ workspaceId: number }>;
+  // The pages under the section's path, given the segments after it.
+  SubPage?: ComponentType<{ workspaceId: number; path: string[] }>;
 }

@@ -11,17 +11,21 @@ import { useWorkspaceSettingsSections } from '../../hooks/useWorkspaceSettingsSe
 export default function WorkspaceExtraSectionPage({
   workspace,
   sectionId,
+  path,
 }: {
   workspace: WorkspaceSummary;
   sectionId: string;
+  path?: string[];
 }) {
   const sections = useWorkspaceSettingsSections(workspace);
-  const pending = useWorkspaceQuery(workspace.id).isPending;
+  const pending = useWorkspaceQuery(workspace.id, workspace.role !== null).isLoading;
   const loading = useIsFetching() > 0;
-  const Component = sections.find((entry) => entry.id === sectionId)?.Component;
-  if (!Component) {
-    if (pending || loading) return null;
-    notFound();
+  const section = sections.find((entry) => entry.id === sectionId);
+  if (path) {
+    if (section?.SubPage) return <section.SubPage workspaceId={workspace.id} path={path} />;
+  } else if (section?.Component) {
+    return <section.Component workspaceId={workspace.id} />;
   }
-  return <Component workspaceId={workspace.id} />;
+  if (pending || loading) return null;
+  notFound();
 }

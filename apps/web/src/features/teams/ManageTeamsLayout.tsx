@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceGuestSection } from '@/cloud';
 import { teamPath } from '@/utils/paths';
 import { useTeamsQuery } from '@/services/teams.service';
 import { useWorkspacesQuery } from '@/services/workspaces.service';
@@ -29,6 +30,7 @@ export default function ManageTeamsLayout({ children }: { children: ReactNode })
   const routeTeam = useRouteTeam();
   const routeWorkspaceId = useRouteWorkspaceId() ?? routeTeam?.workspaceId;
   const workspace = workspaces.find((entry) => entry.id === routeWorkspaceId) ?? workspaces[0];
+  const guestSection = useWorkspaceGuestSection(workspace?.id ?? null);
   const teams = data ?? [];
   const [creating, setCreating] = useState(false);
   useDocumentTitle(t('label'), 'section');
@@ -42,16 +44,18 @@ export default function ManageTeamsLayout({ children }: { children: ReactNode })
       list={
         workspace?.locked ? null : (
           <div className="space-y-6">
-            {/* Only its owner and its admins have anything of the workspace to open. */}
-            {workspace?.role && (
+            {/* Its owner and its admins open the workspace, and someone the build gives a section. */}
+            {workspace && (workspace.role || guestSection) && (
               <>
                 <div className="flex items-baseline gap-2 px-2 pt-1">
                   <h2 dir="auto" className="min-w-0 truncate text-[15px] font-semibold">
                     {workspace.name}
                   </h2>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {tw(`roles.${workspace.role}`)}
-                  </span>
+                  {workspace.role && (
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {tw(`roles.${workspace.role}`)}
+                    </span>
+                  )}
                 </div>
                 <WorkspaceSectionNav workspace={workspace} />
               </>

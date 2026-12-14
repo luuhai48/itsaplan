@@ -1611,6 +1611,13 @@
       "when": 1797173272680,
       "tag": "0229_knowledge",
       "breakpoints": true
+    },
+    {
+      "idx": 230,
+      "version": "7",
+      "when": 1797219785986,
+      "tag": "0230_knowledge_job",
+      "breakpoints": true
     }
   ]
 }

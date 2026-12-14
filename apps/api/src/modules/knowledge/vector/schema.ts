@@ -1,10 +1,8 @@
 import type { SQL } from 'bun';
+import { DIMENSIONS } from './embed';
 
 // Raise it with any change below. The table is then dropped and every source is indexed again.
 export const VECTOR_SCHEMA_VERSION = 1;
-
-// The vectors bge-m3 returns.
-const DIMENSIONS = 1024;
 
 // Any fixed key, so replicas that start together create the schema once.
 const LOCK_KEY = 4_270_311;

@@ -169,33 +169,41 @@ Indexes: HNSW on `embedding` (cosine), `(workspace_id, project_id)`, trigram on 
 **What is indexed.**
 
 - KB pages that are not archived, while the KB is on.
-- Issues that are not archived, in projects that are not archived.
+- Issues that are not archived, in projects that are not archived, while the KB of their workspace
+  is on.
 - An archived page or issue, and an issue of an archived project, have no chunks.
 
-**Queue.** Triggers on `knowledge_page` and `issue` in the main database add a row to
-`knowledge_job (source_kind, source_id, attempts, next_attempt_at, last_error, locked_until)` when:
+**Queue.** Triggers in the main database add a row to `knowledge_job` when:
 
-- a source is created, deleted, or its title, description or content changes;
-- a page is archived or restored (also through `archived_by_ancestor_id`);
-- an issue moves to another project, or its project is archived or restored.
+- a page or issue is created, deleted, archived or restored, or its title, description or content
+  changes;
+- an issue moves to another project;
+- a project is archived, restored or moved to another team;
+- a KB is turned on or off: every page and issue of the workspace.
 
-A trigger collapses a second job for the same source into the first. The triggers catch every
-writer: the routes, live editing, agents, uploads, imports and moves.
+An issue is queued only while the KB of its workspace, before or after the change, is on. A source
+has one row however often it changes. A change made while the source is being indexed keeps the
+row, so the source is indexed again. The triggers catch every writer: the routes, live editing,
+agents, uploads, imports and moves.
 
-**Indexing job.** An api background job, started with the edition's jobs and safe with several
-replicas (`FOR UPDATE SKIP LOCKED` on the queue):
+**Indexing job.** An api background job, started with the edition's jobs when
+`VECTOR_DATABASE_URL` and `EMBEDDING_URL` are set. It runs every 5 seconds, and again at once
+while jobs are waiting. Several replicas can run it: each job is taken by one replica, with a
+2-minute lease.
 
 1. It takes up to 16 jobs at a time.
 2. For each, it reads the source from the main database. A source that is gone or not indexed loses
    its chunks.
-3. It splits the text into chunks of about 1,200 characters on Markdown headings and paragraphs,
-   with a small overlap, and embeds the changed chunks.
+3. It splits the text into chunks of at most 1,200 characters on Markdown headings, paragraphs and
+   sentences, with an overlap of about 150 characters. Each chunk starts with the source title. It
+   embeds only the chunks whose text changed, 32 per request.
 4. It replaces the source's chunks.
-5. A failure sets `last_error` and retries with backoff. Other jobs go on.
+5. A failure sets `last_error` and retries after 30 seconds, doubling each time up to 1 hour.
+   Other jobs go on.
 
-A nightly sweep deletes chunks whose source no longer exists. A full reindex (first turn-on, an
-empty or new schema, the Reindex button) adds a job per source: about 1 hour per 5,000 chunks on
-the bge-m3 server.
+A sweep every 24 hours deletes chunks whose source no longer exists. A full reindex adds a job per
+source. It runs when the vector schema is new or dropped, and when a KB is turned on. It takes
+about 1 hour per 5,000 chunks on the bge-m3 server.
 
 **Embedding server.** Any server with an OpenAI-compatible `/v1/embeddings` that returns
 1024-dimension vectors. The api calls it with `fetch` at `EMBEDDING_URL`, with `EMBEDDING_API_KEY`

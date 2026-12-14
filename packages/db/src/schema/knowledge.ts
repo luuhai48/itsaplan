@@ -116,3 +116,26 @@ export const aiAgentKnowledge = pgTable(
   },
   (t) => [check('ai_agent_knowledge_access_check', sql`${t.access} IN ('read', 'edit')`)],
 );
+
+// Pages and issues whose chunks in the vector database are out of date, filled by the triggers
+// of migration 0230. A source has one row however often it changes before the api indexes it.
+export const knowledgeJob = pgTable(
+  'knowledge_job',
+  {
+    sourceKind: text('source_kind').notNull(),
+    sourceId: integer('source_id').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    // While set in the future, one api replica is indexing the source.
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    lastError: text('last_error'),
+    // Set again by each change. The replica that indexed the source deletes the row only while
+    // it is unchanged, so a change made during indexing is indexed next.
+    queuedAt: timestamp('queued_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.sourceKind, t.sourceId] }),
+    index('knowledge_job_due_idx').on(t.nextAttemptAt),
+    check('knowledge_job_source_kind_check', sql`${t.sourceKind} IN ('page', 'issue')`),
+  ],
+);

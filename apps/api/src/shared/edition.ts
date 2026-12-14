@@ -16,7 +16,8 @@ import { setAgentBuild } from '#modules/agents/core/agent-build';
 import { withToolSearch } from '#modules/agent-tool-search/build';
 import { withKnowledge } from '#modules/knowledge/tools';
 import { vectorDb } from '#modules/knowledge/vector/client';
-import { ensureVectorSchema } from '#modules/knowledge/vector/schema';
+import { embeddingUrl } from '#modules/knowledge/vector/embed';
+import { startIndexing } from '#modules/knowledge/vector/indexer';
 import { setScopeKinds } from '#modules/sync/service';
 import { exaIntegration } from '#modules/exa/integration';
 import { httpServiceIntegration } from '#modules/http-tools/request';
@@ -60,10 +61,10 @@ export function startEditionJobs(): void {
   startWorkflowSchedules();
   startAgentListener();
   const vectors = vectorDb();
-  // Without it the knowledge base works and searches by keywords.
-  if (vectors) {
-    ensureVectorSchema(vectors).catch((error: unknown) =>
-      console.error('[knowledge] could not create the vector schema:', error),
+  // Without both the knowledge base works and searches by keywords.
+  if (vectors && embeddingUrl()) {
+    startIndexing(vectors).catch((error: unknown) =>
+      console.error('[knowledge] could not start indexing:', error),
     );
   }
   // Hourly is enough: retention is set in days.

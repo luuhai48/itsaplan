@@ -281,12 +281,14 @@ describe('knowledge base', () => {
     expect((await ctx.kb.pages.get()).data).toHaveLength(4);
   });
 
-  it('finds a page by the words of a question', async () => {
+  it('finds a page by the words of a question without a search index', async () => {
     const ctx = await setup();
     await turnOn(ctx);
     const acme = (await ctx.kb.pages.post({ title: 'Acme', content: 'Renews in May.' })).data!;
     const found = await ctx.kb.search.get({ query: { q: 'What about Acme?' } });
-    expect(found.data).toEqual([{ id: acme.id, title: 'Acme', snippet: 'Renews in May.' }]);
+    expect(found.data).toEqual([
+      { kind: 'page', id: acme.id, title: 'Acme', snippet: 'Renews in May.', issueKey: null },
+    ]);
   });
 
   it('gives an agent no tools while its Knowledge or the knowledge base is off', async () => {
@@ -314,7 +316,15 @@ describe('knowledge base', () => {
     expect(instructions).toContain('kb_search');
     expect(instructions).not.toContain('kb_update_page');
     expect(await tools.kb_search!.execute({ query: 'What about Acme?' }, {})).toEqual({
-      pages: [{ id: page.id, title: 'Acme', snippet: 'Acme renews in May.' }],
+      results: [
+        {
+          kind: 'page',
+          id: page.id,
+          title: 'Acme',
+          snippet: 'Acme renews in May.',
+          issueKey: null,
+        },
+      ],
     });
     expect(await tools.kb_get_page!.execute({ pageId: page.id }, {})).toMatchObject({
       content: 'Acme renews in May.',

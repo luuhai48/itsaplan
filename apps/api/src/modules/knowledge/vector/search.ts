@@ -1,0 +1,194 @@
+import type { SQL } from 'bun';
+import { db } from '@repo/db';
+import { sql } from 'drizzle-orm';
+import { embed } from './embed';
+
+// What a caller may find: the KB pages, and the issues of these projects.
+export interface SearchScope {
+  pages: boolean;
+  projectIds: number[];
+}
+
+export interface SearchHit {
+  kind: 'page' | 'issue';
+  id: number;
+  title: string;
+  snippet: string;
+  // An issue's key, such as MKT-42; null for a page.
+  issueKey: string | null;
+}
+
+interface Ranked {
+  source_kind: 'page' | 'issue';
+  source_id: number;
+  content: string;
+}
+
+const CANDIDATES = 30;
+const RESULTS = 8;
+const PER_SOURCE = 2;
+const SNIPPET = 300;
+// The constant of Reciprocal Rank Fusion: it keeps one list's first hit from outweighing a source
+// both lists rank well.
+const RRF_K = 60;
+// The chunks hold no issue key, so a query that is a key is looked up in the main database.
+const ISSUE_KEY = /^([A-Za-z][A-Za-z0-9]{0,9})-([1-9][0-9]{0,8})$/;
+
+let lastEmbedError = 0;
+
+// Merges ranked chunk lists by Reciprocal Rank Fusion. A source counts with at most PER_SOURCE
+// chunks; its best chunk is its snippet. Returns the best RESULTS sources.
+function fuse(lists: Ranked[][]): { kind: 'page' | 'issue'; id: number; best: string }[] {
+  const chunks = new Map<string, { row: Ranked; score: number }>();
+  for (const list of lists) {
+    list.forEach((row, rank) => {
+      const key = `${row.source_kind}:${row.source_id}:${row.content}`;
+      const entry = chunks.get(key) ?? { row, score: 0 };
+      entry.score += 1 / (RRF_K + rank + 1);
+      chunks.set(key, entry);
+    });
+  }
+  const sources = new Map<
+    string,
+    { kind: 'page' | 'issue'; id: number; best: string; score: number; used: number }
+  >();
+  for (const { row, score } of [...chunks.values()].sort((a, b) => b.score - a.score)) {
+    const key = `${row.source_kind}:${row.source_id}`;
+    const source = sources.get(key) ?? {
+      kind: row.source_kind,
+      id: row.source_id,
+      best: row.content,
+      score: 0,
+      used: 0,
+    };
+    if (source.used === PER_SOURCE) continue;
+    source.score += score;
+    source.used += 1;
+    sources.set(key, source);
+  }
+  return [...sources.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, RESULTS)
+    .map(({ kind, id, best }) => ({ kind, id, best }));
+}
+
+function snippet(chunk: string, title: string): string {
+  if (chunk === title) return '';
+  const body = chunk.startsWith(`${title}\n\n`) ? chunk.slice(title.length + 2) : chunk;
+  return body.slice(0, SNIPPET);
+}
+
+// Searches the chunks of a workspace by meaning and by keywords, within the scope. When the
+// embedding server does not answer, the keyword matches alone are ranked.
+export async function searchKnowledge(
+  vectors: SQL,
+  workspaceId: number,
+  query: string,
+  scope: SearchScope,
+): Promise<SearchHit[]> {
+  if (!scope.pages && scope.projectIds.length === 0) return [];
+  const pages = scope.pages ? vectors`source_kind = 'page' OR ` : vectors``;
+  const inScope =
+    scope.projectIds.length > 0
+      ? vectors`(${pages}(source_kind = 'issue' AND project_id IN ${vectors(scope.projectIds)}))`
+      : vectors`source_kind = 'page'`;
+
+  let byMeaning: Ranked[] = [];
+  try {
+    const [vector] = await embed([query]);
+    byMeaning = await vectors`
+      SELECT source_kind, source_id, content FROM knowledge_chunk
+      WHERE workspace_id = ${workspaceId} AND ${inScope}
+      ORDER BY embedding <=> ${`[${vector!.join(',')}]`}::vector
+      LIMIT ${CANDIDATES}`;
+  } catch (error) {
+    if (Date.now() - lastEmbedError > 60_000) {
+      lastEmbedError = Date.now();
+      console.error('[knowledge] search by meaning failed, using keywords only:', error);
+    }
+  }
+  const byWords: Ranked[] = await vectors`
+    SELECT source_kind, source_id, content FROM knowledge_chunk
+    WHERE workspace_id = ${workspaceId} AND ${inScope} AND ${query} <% content
+    ORDER BY word_similarity(${query}, content) DESC
+    LIMIT ${CANDIDATES}`;
+
+  // A project key is unique within a team only, so a key can name an issue in several teams.
+  const named = await issuesByKey(query, scope.projectIds);
+  const isNamed = (hit: { kind: string; id: number }) =>
+    hit.kind === 'issue' && named.includes(hit.id);
+  const fused = fuse([byMeaning, byWords]);
+  const top = [
+    ...named.map(
+      (id) =>
+        fused.find((hit) => isNamed(hit) && hit.id === id) ?? {
+          kind: 'issue' as const,
+          id,
+          best: '',
+        },
+    ),
+    ...fused.filter((hit) => !isNamed(hit)),
+  ].slice(0, RESULTS);
+  return readHits(workspaceId, top, scope);
+}
+
+// The issues a query names by key, such as MKT-42, within the projects of the scope.
+async function issuesByKey(query: string, projectIds: number[]): Promise<number[]> {
+  const match = ISSUE_KEY.exec(query.trim());
+  if (!match || projectIds.length === 0) return [];
+  const rows = await db.execute<{ id: number }>(sql`
+    SELECT i.id FROM issue i JOIN project p ON p.id = i.project_id
+    WHERE p.key = ${match[1]!.toUpperCase()} AND i.sequence_number = ${Number(match[2])}
+      AND i.project_id IN (${sql.join(
+        projectIds.map((id) => sql`${id}`),
+        sql`, `,
+      )})`);
+  return rows.map((row) => row.id);
+}
+
+// Reads the title and key of each hit from the main database, and drops a source archived or
+// deleted since it was indexed, or out of scope by now.
+async function readHits(
+  workspaceId: number,
+  top: { kind: 'page' | 'issue'; id: number; best: string }[],
+  scope: SearchScope,
+): Promise<SearchHit[]> {
+  const pageIds = scope.pages ? top.filter((hit) => hit.kind === 'page').map((hit) => hit.id) : [];
+  const issueIds = top.filter((hit) => hit.kind === 'issue').map((hit) => hit.id);
+  const ids = (list: number[]) =>
+    sql.join(
+      list.map((id) => sql`${id}`),
+      sql`, `,
+    );
+  const pages =
+    pageIds.length === 0
+      ? []
+      : await db.execute<{ id: number; title: string }>(sql`
+          SELECT id, title FROM knowledge_page
+          WHERE id IN (${ids(pageIds)}) AND workspace_id = ${workspaceId} AND archived_at IS NULL`);
+  const issues =
+    issueIds.length === 0 || scope.projectIds.length === 0
+      ? []
+      : await db.execute<{ id: number; title: string; key: string }>(sql`
+          SELECT i.id, i.title, p.key || '-' || i.sequence_number AS key
+          FROM issue i JOIN project p ON p.id = i.project_id
+          WHERE i.id IN (${ids(issueIds)}) AND i.archived_at IS NULL AND p.archived_at IS NULL
+            AND i.project_id IN (${ids(scope.projectIds)})`);
+  const found = new Map<string, { title: string; key: string | null }>([
+    ...pages.map((row) => [`page:${row.id}`, { title: row.title, key: null }] as const),
+    ...issues.map((row) => [`issue:${row.id}`, { title: row.title, key: row.key }] as const),
+  ]);
+  return top.flatMap((hit) => {
+    const source = found.get(`${hit.kind}:${hit.id}`);
+    if (!source) return [];
+    return [
+      {
+        kind: hit.kind,
+        id: hit.id,
+        title: source.title,
+        snippet: snippet(hit.best, source.title),
+        issueKey: source.key,
+      },
+    ];
+  });
+}

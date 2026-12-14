@@ -1,5 +1,6 @@
 'use client';
 
+import { SquareDot } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import DocumentsRailIcon from '@/features/documents/components/DocumentsRailIcon';
 import DocumentsRailLink from '@/features/documents/components/rail/DocumentsRailLink';
@@ -26,15 +27,30 @@ export default function KnowledgeSearchResults({
   }
   return (
     <div className="flex flex-col">
-      {data.map((hit) => (
-        <DocumentsRailLink
-          key={hit.id}
-          href={knowledgePath(workspaceId, hit.id)}
-          active={hit.id === activeId}
-          icon={<DocumentsRailIcon icon={null} />}
-          title={hit.title.trim() || t('untitled')}
-        />
-      ))}
+      {data.map((hit) =>
+        hit.kind === 'page' ? (
+          <DocumentsRailLink
+            key={`page-${hit.id}`}
+            href={knowledgePath(workspaceId, hit.id)}
+            active={hit.id === activeId}
+            icon={<DocumentsRailIcon icon={null} />}
+            title={hit.title.trim() || t('untitled')}
+          />
+        ) : (
+          <DocumentsRailLink
+            key={`issue-${hit.id}`}
+            href={`/issue/${hit.id}`}
+            active={false}
+            icon={<SquareDot className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
+            title={hit.title}
+            detail={
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums" dir="ltr">
+                {hit.issueKey}
+              </span>
+            }
+          />
+        ),
+      )}
     </div>
   );
 }

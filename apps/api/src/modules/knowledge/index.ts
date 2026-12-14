@@ -17,6 +17,7 @@ import {
   AgentKnowledgeResponse,
   ArchivePageBody,
   CreatePageBody,
+  IndexStatusResponse,
   KnowledgeEditorsBody,
   KnowledgeEnabledBody,
   KnowledgeSettingsResponse,
@@ -32,6 +33,8 @@ import {
   pageParams,
   revisionParams,
 } from './model';
+import { personScope, search } from './search';
+import { indexStatus, reindexWorkspace } from './vector/status';
 import {
   createPage,
   deletePage,
@@ -44,7 +47,6 @@ import {
   listRevisions,
   requireReach,
   restoreRevision,
-  searchPages,
   setAgentKnowledge,
   setKnowledgeEditors,
   setKnowledgeEnabled,
@@ -133,6 +135,38 @@ export const knowledgeRoutes = new Elysia({
   )
 
   .get(
+    '/workspaces/:workspaceId/knowledge/index',
+    ({ standing }) => {
+      assertEdition();
+      return indexStatus(standing.workspaceId);
+    },
+    {
+      workspaceManager: true,
+      params: workspaceParams,
+      response: { 200: IndexStatusResponse, ...accessErrors },
+      detail: {
+        summary: 'Get the search index status',
+        description: 'Chunks, waiting and failed jobs of the workspace, and whether search is on.',
+      },
+    },
+  )
+
+  .post(
+    '/workspaces/:workspaceId/knowledge/index',
+    async ({ standing }) => {
+      assertEdition();
+      await reindexWorkspace(standing.workspaceId);
+      return indexStatus(standing.workspaceId);
+    },
+    {
+      workspaceManager: true,
+      params: workspaceParams,
+      response: { 200: IndexStatusResponse, ...accessErrors },
+      detail: { summary: 'Index every page and issue of the workspace again' },
+    },
+  )
+
+  .get(
     '/knowledge',
     ({ user }) => (editionOn() ? listReadableKnowledge(requireUser(user).id) : []),
     {
@@ -161,14 +195,17 @@ export const knowledgeRoutes = new Elysia({
   .get(
     '/knowledge/:workspaceId/search',
     async ({ params, user, query }) => {
-      await reach(params.workspaceId, user);
-      return searchPages(params.workspaceId, query.q);
+      const userId = await reach(params.workspaceId, user);
+      return search(params.workspaceId, query.q, await personScope(params.workspaceId, userId));
     },
     {
       params: workspaceParams,
       query: PageSearchQuery,
       response: { 200: PageSearchResponse, ...commonErrors },
-      detail: { summary: 'Search knowledge base pages' },
+      detail: {
+        summary: 'Search knowledge base pages and issues',
+        description: 'By meaning and by keywords. Issues come from the projects the caller reads.',
+      },
     },
   )
 

@@ -75,8 +75,22 @@ export const UpdatePageBody = t.Object({
 export const ArchivePageBody = t.Object({ archived: t.Boolean() });
 
 export const PageSearchResponse = t.Array(
-  t.Object({ id: t.Number(), title: t.String(), snippet: t.String() }),
+  t.Object({
+    kind: t.Union([t.Literal('page'), t.Literal('issue')]),
+    id: t.Number(),
+    title: t.String(),
+    snippet: t.String(),
+    issueKey: t.Nullable(t.String()),
+  }),
 );
+
+export const IndexStatusResponse = t.Object({
+  chunks: t.Number(),
+  waiting: t.Number(),
+  failed: t.Number(),
+  lastError: t.Nullable(t.String()),
+  embeddingServer: t.Union([t.Literal('up'), t.Literal('down'), t.Literal('off')]),
+});
 
 export const RevisionSummary = t.Object({
   id: t.Number(),

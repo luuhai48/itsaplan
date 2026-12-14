@@ -317,7 +317,22 @@ export const cloudMessages = {
       newSubpage: 'New subpage',
       pageCreated: 'Page created',
       searchPages: 'Search pages',
-      noResults: 'No pages match',
+      noResults: 'Nothing matches',
+      index: 'Search index',
+      indexHint: 'Search finds pages and issues by meaning. Changes are indexed within seconds.',
+      indexOff:
+        'Search is by keywords: this instance has no vector database or embedding server set up.',
+      indexChunks: 'Indexed chunks',
+      indexWaiting: 'Waiting',
+      indexFailed: 'Failed, retried later',
+      embeddingServer: 'Embedding server',
+      serverUp: 'Answers',
+      serverDown: 'Not answering',
+      reindex: 'Reindex',
+      reindexTitle: 'Index everything again?',
+      reindexBody:
+        'Every page and issue of the workspace is indexed again. Search keeps working while it runs.',
+      reindexStarted: 'Reindex started',
       contentPlaceholder: 'Write something…',
       updatedBy: 'Edited by {name}, {at}',
       conflict:

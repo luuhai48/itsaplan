@@ -70,3 +70,31 @@ export function useSetKnowledgeEditors(workspaceId: number) {
     onSuccess: (data) => qc.setQueryData(settingsKey(workspaceId), data),
   });
 }
+
+export interface KnowledgeIndexStatus {
+  chunks: number;
+  waiting: number;
+  failed: number;
+  lastError: string | null;
+  // off: this instance has no vector database or embedding server, so search is by keywords.
+  embeddingServer: 'up' | 'down' | 'off';
+}
+
+const indexKey = (workspaceId: number) => ['workspace', workspaceId, 'knowledge', 'index'] as const;
+
+export function useKnowledgeIndex(workspaceId: number) {
+  return useQuery({
+    queryKey: indexKey(workspaceId),
+    queryFn: () => request<KnowledgeIndexStatus>(`${settingsPath(workspaceId)}/index`),
+    refetchInterval: (query) => ((query.state.data?.waiting ?? 0) > 0 ? 5_000 : false),
+  });
+}
+
+export function useReindexKnowledge(workspaceId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      request<KnowledgeIndexStatus>(`${settingsPath(workspaceId)}/index`, { method: 'POST' }),
+    onSuccess: (data) => qc.setQueryData(indexKey(workspaceId), data),
+  });
+}

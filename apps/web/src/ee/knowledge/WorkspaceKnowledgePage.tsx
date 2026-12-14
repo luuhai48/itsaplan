@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useWorkspaceQuery } from '@/services/workspaces.service';
 import KnowledgeEditorAddDialog from './KnowledgeEditorAddDialog';
+import KnowledgeIndexSection from './KnowledgeIndexSection';
 import KnowledgeTopBar from './reader/KnowledgeTopBar';
 import {
   useKnowledgeSettings,
@@ -103,6 +104,7 @@ export default function WorkspaceKnowledgePage({ workspaceId }: { workspaceId: n
                   ))}
                 </SettingsCard>
               </SettingsSection>
+              {data.enabled && <KnowledgeIndexSection workspaceId={workspaceId} />}
             </div>
           )}
           {adding && data && (

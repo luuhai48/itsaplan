@@ -223,15 +223,23 @@ agents work, and `kb_search` falls back to a title and content match on KB pages
 **Search.**
 
 1. The api lists what the caller may read in the workspace: the KB pages while they read the KB,
-   and the projects whose issues they may read. For an agent: the KB, and the run's project.
-2. It embeds the query and takes the 30 nearest chunks by cosine and the 30 best keyword matches,
-   both filtered to those sources.
+   and the projects whose issues they may read. For an agent: the KB, and the run's project while
+   the person the run is bound by reads its issues.
+2. It embeds the query and takes the 30 nearest chunks by cosine and the 30 best keyword matches
+   by trigram word similarity, both filtered to those sources.
 3. It merges the two lists by Reciprocal Rank Fusion and keeps the best 8, at most 2 per source.
-4. It reads each source from the main database for its title and link, and drops one deleted,
+4. When the whole query is an issue key, such as `DEV-42` or `dev-42`, the issue with that key in
+   those projects comes first. The indexed text holds no issue key.
+5. It reads each source from the main database for its title and link, and drops one deleted,
    or archived since it was indexed.
 
-Keywords find exact strings ("DEV-42", names, contract numbers) that vectors miss. When the
-embedding server does not answer, search returns the keyword matches only.
+Keywords find exact strings (names, contract numbers) that vectors miss. When the
+embedding server does not answer, search returns the keyword matches only. Without
+`VECTOR_DATABASE_URL` or `EMBEDDING_URL`, search matches the words of the query in page titles and
+text, and finds no issues.
+
+A result names its kind (`page` or `issue`), title, a snippet of up to 300 characters, and for an
+issue its key. In the rail an issue opens in its project.
 
 An agent searches only its own run project and the KB, so `kb_search` never returns issues of a
 third project.
@@ -256,15 +264,15 @@ routes of the pages are under `/knowledge/:workspaceId` for the same reason.
 **Reading and editing.** A person who reads only sees the page without the editor. An editor's
 changes are saved 1.5 seconds after the last keystroke, and when the title or the text loses focus.
 A save on a page that changed elsewhere loads the stored page and tells the editor that the last
-changes were not saved. The main menu of the app shows "Knowledge" while the person reads the KB of
-a workspace.
+changes were not saved. The KB is opened from the Knowledge item of the workspace settings menu.
 
 **Settings.** The owner and admins see:
 
 - The switch, which only the owner changes.
 - The editor list, which only the owner changes.
-- Indexing status: chunks, waiting and failed jobs, last error, whether the embedding server
-  answers. A Reindex button.
+- Indexing status, while the KB is on: chunks, waiting and failed jobs, last error, whether the
+  embedding server answers. Reindex queues every page and issue of the workspace. Without a search
+  index on the instance, one line says search is by keywords.
 
 **Upload.** On the reading page, an editor turns files of the company's own into KB pages.
 

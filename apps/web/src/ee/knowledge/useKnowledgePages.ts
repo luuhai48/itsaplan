@@ -76,13 +76,19 @@ export function useKnowledgePage(workspaceId: number, pageId: number | null) {
   });
 }
 
+export interface KnowledgeSearchHit {
+  kind: 'page' | 'issue';
+  id: number;
+  title: string;
+  snippet: string;
+  issueKey: string | null;
+}
+
 export function useKnowledgeSearch(workspaceId: number, q: string) {
   return useQuery({
     queryKey: ['knowledge', workspaceId, 'search', q],
     queryFn: () =>
-      request<{ id: number; title: string; snippet: string }[]>(
-        `${base(workspaceId)}/search?${new URLSearchParams({ q })}`,
-      ),
+      request<KnowledgeSearchHit[]>(`${base(workspaceId)}/search?${new URLSearchParams({ q })}`),
     enabled: q.length > 0,
     placeholderData: keepPreviousData,
   });

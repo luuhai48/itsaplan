@@ -314,7 +314,23 @@ export const cloudMessagesVi: typeof cloudMessages = {
       newSubpage: 'Trang con mới',
       pageCreated: 'Đã tạo trang',
       searchPages: 'Tìm trang',
-      noResults: 'Không có trang nào khớp',
+      noResults: 'Không có kết quả nào khớp',
+      index: 'Chỉ mục tìm kiếm',
+      indexHint:
+        'Tìm kiếm theo ý nghĩa trong trang và issue. Thay đổi được lập chỉ mục trong vài giây.',
+      indexOff:
+        'Tìm kiếm theo từ khoá: máy chủ này chưa cài cơ sở dữ liệu vector hoặc máy chủ embedding.',
+      indexChunks: 'Đoạn đã lập chỉ mục',
+      indexWaiting: 'Đang chờ',
+      indexFailed: 'Lỗi, sẽ thử lại',
+      embeddingServer: 'Máy chủ embedding',
+      serverUp: 'Đang hoạt động',
+      serverDown: 'Không phản hồi',
+      reindex: 'Lập chỉ mục lại',
+      reindexTitle: 'Lập chỉ mục lại toàn bộ?',
+      reindexBody:
+        'Mọi trang và issue của workspace sẽ được lập chỉ mục lại. Tìm kiếm vẫn hoạt động trong lúc chạy.',
+      reindexStarted: 'Đã bắt đầu lập chỉ mục lại',
       contentPlaceholder: 'Viết gì đó…',
       updatedBy: '{name} sửa, {at}',
       conflict:

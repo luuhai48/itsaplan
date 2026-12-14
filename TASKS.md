@@ -65,7 +65,7 @@ Workspace knowledge base (KB), spec in `docs/dev/knowledge-base.md`:
 - [ ] Assets: images and files in a KB page
 - [ ] Upload: a PDF, Office file or archive converts to pages; a match of the pattern check marks it "needs review"
 - [x] Vector database (`vectordb`, pgvector) in the compose files, the Helm chart, development setup and tests. The api creates `knowledge_chunk` on start (`modules/knowledge/vector`). Plan: [docs/plans/kb-vector-database.md](docs/plans/kb-vector-database.md)
-- [ ] Indexing: triggers, queue and the worker job that embeds changed pages and issues
+- [ ] Indexing: triggers, queue and the api job that embeds changed pages and issues. Plan: [docs/plans/kb-indexing.md](docs/plans/kb-indexing.md)
 - [ ] Search by meaning: `kb_search` on vectors, the search box on the reading page, indexing status
 - [ ] Measure on real data: time of the first full index, answers to 20 real questions
 - [x] A status or event run reads and writes the KB only as far as the person who started the first run of its chain may

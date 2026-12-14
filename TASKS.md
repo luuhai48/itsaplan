@@ -64,7 +64,7 @@ Workspace knowledge base (KB), spec in `docs/dev/knowledge-base.md`:
 - [ ] Live editing of a KB page by several people at once
 - [ ] Assets: images and files in a KB page
 - [ ] Upload: a PDF, Office file or archive converts to pages; a match of the pattern check marks it "needs review"
-- [ ] Vector database in the compose files, the Helm chart, development setup and tests
+- [ ] Vector database in the compose files, the Helm chart, development setup and tests. Plan: [docs/plans/kb-vector-database.md](docs/plans/kb-vector-database.md)
 - [ ] Indexing: triggers, queue and the worker job that embeds changed pages and issues
 - [ ] Search by meaning: `kb_search` on vectors, the search box on the reading page, indexing status
 - [ ] Measure on real data: time of the first full index, answers to 20 real questions

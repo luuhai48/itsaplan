@@ -7,7 +7,7 @@ import {
   isReservedSlug,
   type DbExecutor,
 } from '@repo/db';
-import { and, eq, gt, inArray, isNull, lte, sql, type SQL } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, ne, sql, type SQL } from 'drizzle-orm';
 import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { createAuthMiddleware, APIError, getIP } from 'better-auth/api';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -361,9 +361,16 @@ async function refreshOidcProvider(): Promise<boolean> {
           accountSubject: ({ profile }) => String(profile.sub ?? ''),
           // Only the standard email_verified claim, true or "true", says the address is
           // verified.
-          mapProfileToUser: (profile) => {
+          mapProfileToUser: async (profile) => {
             const claim: unknown = profile.email_verified;
-            return { emailVerified: claim === true || claim === 'true' };
+            // The provider's username becomes the account's at sign-up. Only a free, valid
+            // one is passed on: the username plugin refuses the sign-up over anything else.
+            const handle = normalizeHandle(profile.preferred_username);
+            const free = handle && !(await isHandleTaken(handle)) ? handle : null;
+            return {
+              emailVerified: claim === true || claim === 'true',
+              ...(free ? { username: free, displayUsername: free } : {}),
+            };
           },
           // Signing out of the app leaves the session at the identity provider alone.
           disableProviderLogout: true,
@@ -616,6 +623,26 @@ async function isAgentHandle(handle: string): Promise<boolean> {
   return taken > 0;
 }
 
+// A username an identity provider sent, lowercased, or null when the username plugin
+// would refuse it.
+export function normalizeHandle(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const handle = raw.trim().toLowerCase();
+  const valid =
+    handle.length >= USERNAME_MIN_LENGTH &&
+    handle.length <= USERNAME_MAX_LENGTH &&
+    /^[a-z0-9_.]+$/.test(handle);
+  return valid ? handle : null;
+}
+
+// True when another account or an agent already answers to this handle.
+export async function isHandleTaken(handle: string, exceptUserId?: string): Promise<boolean> {
+  const others = exceptUserId
+    ? and(eq(schema.user.username, handle), ne(schema.user.id, exceptUserId))
+    : eq(schema.user.username, handle);
+  return (await db.$count(schema.user, others)) > 0 || (await isAgentHandle(handle));
+}
+
 // Nobody is asked for a username at sign-up: it is derived from the address — the
 // local part, with everything the plugin's validator rejects removed — and the owner
 // changes it later in the profile. A name already in use gets a random suffix, and
@@ -629,10 +656,7 @@ export async function generateUsername(email: string): Promise<string> {
       .slice(0, USERNAME_MAX_LENGTH - SUFFIX_LENGTH) || 'user';
   let candidate = stem.length >= USERNAME_MIN_LENGTH ? stem : stem + randomSuffix();
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    const taken =
-      (await db.$count(schema.user, eq(schema.user.username, candidate))) > 0 ||
-      (await isAgentHandle(candidate));
-    if (!taken) break;
+    if (!(await isHandleTaken(candidate))) break;
     candidate = stem + randomSuffix();
   }
   return candidate;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, beforeEach } from 'bun:test';
 import { setWorkspaceScim } from '@repo/auth';
-import { createWorkspace, db, notificationDelivery, team, teamMember } from '@repo/db';
+import { createWorkspace, db, notificationDelivery, team, teamMember, user } from '@repo/db';
 import { eq } from 'drizzle-orm';
 import { app, authedApi, ownWorkspaceId, createProject } from '#tests/helpers/app';
 import { resetDb } from '#tests/helpers/db';
@@ -12,6 +12,26 @@ import { patchOps, scimUserBody, setupOtherWorkspace, setupScim } from '../helpe
 async function memberIdsOf(owner: Actor, projectKey: string) {
   const res = await owner.api.projects({ projectKey }).members.get();
   return res.data!.items.map((m) => m.userId);
+}
+
+// No route returns another account's username, so it is read from the row.
+async function usernameOf(id: string) {
+  const [row] = await db
+    .select({ username: user.username, displayUsername: user.displayUsername })
+    .from(user)
+    .where(eq(user.id, id));
+  return row;
+}
+
+// The body Authentik 2026.8 sends: `userName` is its own username, the address is in
+// `emails`.
+function authentikUser(userName: string, overrides: Record<string, unknown> = {}) {
+  return scimUserBody({
+    userName,
+    emails: [{ value: 'duong160419900@example.com', type: 'other', primary: true }],
+    displayName: 'Duong Nguyen',
+    ...overrides,
+  });
 }
 
 async function teamsOf(actor: Actor) {
@@ -118,6 +138,65 @@ describe('SCIM users', () => {
 
       expect(res.status).toBe(400);
       expect(res.error!.value).toMatchObject({ scimType: 'invalidValue' });
+    });
+
+    it("takes the provider's username as the handle", async () => {
+      const { scim } = await setupScim();
+
+      const res = await scim.scim.v2.Users.post(authentikUser('DuongNV'));
+
+      expect(res.status).toBe(201);
+      expect(res.data).toMatchObject({ userName: 'duong160419900@example.com' });
+      expect(await usernameOf(res.data!.id)).toEqual({
+        username: 'duongnv',
+        displayUsername: 'duongnv',
+      });
+    });
+
+    it('derives the handle from the address when userName is the address', async () => {
+      const { scim } = await setupScim();
+
+      const res = await scim.scim.v2.Users.post(scimUserBody());
+
+      expect((await usernameOf(res.data!.id))!.username).toBe('ada');
+    });
+
+    for (const invalid of ['Dũng', 'a-b', 'x', 'a'.repeat(31)]) {
+      it(`derives the handle when userName '${invalid}' breaks the username rules`, async () => {
+        const { scim } = await setupScim();
+
+        const res = await scim.scim.v2.Users.post(authentikUser(invalid));
+
+        expect(res.status).toBe(201);
+        expect((await usernameOf(res.data!.id))!.username).toBe('duong160419900');
+      });
+    }
+
+    it('derives the handle when another account or an agent has the one sent', async () => {
+      const { god, scim } = await setupScim();
+      await addUser({ email: 'duongnv@example.com' });
+      const project = await createProject(god.api, { name: 'Agents', key: 'AGT' });
+      await createAgentUser(god, project.data!.key);
+
+      const taken = await scim.scim.v2.Users.post(authentikUser('duongnv'));
+      const agent = await scim.scim.v2.Users.post(
+        authentikUser('webhook', {
+          emails: [{ value: 'grace@example.com', primary: true }],
+        }),
+      );
+
+      expect((await usernameOf(taken.data!.id))!.username).toBe('duong160419900');
+      expect((await usernameOf(agent.data!.id))!.username).toBe('grace');
+    });
+
+    it('links an existing account and keeps its username', async () => {
+      const { scim } = await setupScim();
+      const existing = await signUpTestUser({ email: 'duong160419900@example.com' });
+
+      const res = await scim.scim.v2.Users.post(authentikUser('duongnv'));
+
+      expect(res.data!.id).toBe(existing.userId);
+      expect((await usernameOf(existing.userId))!.username).toBe('duong160419900');
     });
 
     it('refuses a body with no identifier', async () => {
@@ -236,6 +315,16 @@ describe('SCIM users', () => {
       expect(res.data!.Resources[0]).toMatchObject({ userName: 'ada@example.com' });
     });
 
+    it("finds one account by userName given the provider's username", async () => {
+      const { scim } = await setupScim();
+      const created = await scim.scim.v2.Users.post(authentikUser('duongnv'));
+
+      const res = await scim.scim.v2.Users.get({ query: { filter: 'userName eq "DuongNV"' } });
+
+      expect(res.data).toMatchObject({ totalResults: 1 });
+      expect(res.data!.Resources[0]!.id).toBe(created.data!.id);
+    });
+
     it('finds one account by externalId', async () => {
       const { scim } = await setupScim();
       await scim.scim.v2.Users.post(scimUserBody({ externalId: 'idp-7' }));
@@ -327,6 +416,19 @@ describe('SCIM users', () => {
       });
     });
 
+    it("renames the account to the provider's username", async () => {
+      const { scim } = await setupScim();
+      const created = await scim.scim.v2.Users.post(authentikUser('duong'));
+
+      const res = await scim.scim.v2.Users({ id: created.data!.id }).put(authentikUser('duongnv'));
+
+      expect(res.status).toBe(200);
+      expect(await usernameOf(created.data!.id)).toEqual({
+        username: 'duongnv',
+        displayUsername: 'duongnv',
+      });
+    });
+
     it('refuses an address another account already has', async () => {
       const { scim } = await setupScim();
       const created = await scim.scim.v2.Users.post(scimUserBody());
@@ -342,10 +444,13 @@ describe('SCIM users', () => {
     it('leaves the instance owner as it is', async () => {
       const { god, scim } = await setupScim();
 
-      const res = await scim.scim.v2.Users({ id: god.id }).put(scimUserBody());
+      const before = await usernameOf(god.id);
+
+      const res = await scim.scim.v2.Users({ id: god.id }).put(scimUserBody({ userName: 'boss' }));
 
       expect(res.status).toBe(200);
       expect(res.data).toMatchObject({ id: god.id, userName: god.email, displayName: 'Root' });
+      expect(await usernameOf(god.id)).toEqual(before);
     });
   });
 
@@ -472,16 +577,77 @@ describe('SCIM users', () => {
       expect(res.data).toMatchObject({ name: { givenName: 'Ada', familyName: 'Byron' } });
     });
 
-    it('refuses a userName that is not an address', async () => {
+    it('renames the account from a userName that is not an address', async () => {
       const { scim } = await setupScim();
       const created = await scim.scim.v2.Users.post(scimUserBody());
 
       const res = await scim.scim.v2
         .Users({ id: created.data!.id })
-        .patch(patchOps([{ op: 'replace', path: 'userName', value: 'ada' }]));
+        .patch(patchOps([{ op: 'replace', path: 'userName', value: 'newname' }]));
 
-      expect(res.status).toBe(400);
-      expect(res.error!.value).toMatchObject({ scimType: 'invalidValue' });
+      expect(res.status).toBe(200);
+      expect(res.data).toMatchObject({ userName: 'ada@example.com' });
+      expect((await usernameOf(created.data!.id))!.username).toBe('newname');
+    });
+
+    it('ignores a userName the username rules refuse', async () => {
+      const { scim } = await setupScim();
+      const created = await scim.scim.v2.Users.post(scimUserBody());
+
+      const res = await scim.scim.v2
+        .Users({ id: created.data!.id })
+        .patch(patchOps([{ op: 'replace', path: 'userName', value: 'a-b' }]));
+
+      expect(res.status).toBe(200);
+      expect((await usernameOf(created.data!.id))!.username).toBe('ada');
+    });
+
+    it('renames the account from the whole user Authentik sends as one replace', async () => {
+      const { scim } = await setupScim();
+      const created = await scim.scim.v2.Users.post(authentikUser('duong'));
+      const id = created.data!.id;
+
+      const res = await scim.scim.v2.Users({ id }).patch({
+        Operations: [
+          {
+            op: 'replace',
+            value: {
+              ...authentikUser('duongnv', { displayName: 'Duong NV' }),
+              id,
+              meta: { resourceType: 'User' },
+            },
+          },
+        ],
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.data).toMatchObject({
+        userName: 'duong160419900@example.com',
+        displayName: 'Duong NV',
+      });
+      expect((await usernameOf(id))!.username).toBe('duongnv');
+    });
+
+    it('keeps the username when another account or an agent has the new one', async () => {
+      const { god, scim } = await setupScim();
+      await addUser({ email: 'taken@example.com' });
+      const project = await createProject(god.api, { name: 'Agents', key: 'AGT' });
+      await createAgentUser(god, project.data!.key);
+      const created = await scim.scim.v2.Users.post(scimUserBody());
+      const id = created.data!.id;
+
+      for (const handle of ['taken', 'webhook']) {
+        const res = await scim.scim.v2.Users({ id }).patch(
+          patchOps([
+            { op: 'replace', path: 'userName', value: handle },
+            { op: 'replace', path: 'displayName', value: `Ada ${handle}` },
+          ]),
+        );
+
+        expect(res.status).toBe(200);
+        expect(res.data).toMatchObject({ displayName: `Ada ${handle}` });
+        expect((await usernameOf(id))!.username).toBe('ada');
+      }
     });
 
     it('takes the address from emails when userName comes with it', async () => {
@@ -534,6 +700,18 @@ describe('SCIM users', () => {
 
       expect(res.status).toBe(400);
       expect(res.error!.value).toMatchObject({ scimType: 'invalidSyntax' });
+    });
+
+    it("leaves the instance owner's username as it is", async () => {
+      const { god, scim } = await setupScim();
+      const before = await usernameOf(god.id);
+
+      const res = await scim.scim.v2
+        .Users({ id: god.id })
+        .patch(patchOps([{ op: 'replace', path: 'userName', value: 'boss' }]));
+
+      expect(res.status).toBe(200);
+      expect(await usernameOf(god.id)).toEqual(before);
     });
 
     it('leaves the instance owner active', async () => {

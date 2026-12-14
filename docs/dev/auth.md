@@ -132,8 +132,10 @@ The `username()` plugin adds `username` / `display_username` to the user table a
 `generateUsername`, which takes the local part of the address in lower case, removes everything
 the plugin's validator rejects, cuts it to 27 characters and uses `user` when nothing is left. It
 appends three random digits when that name is taken or is shorter than the 3-character minimum.
-SCIM calls `generateUsername` too, since its direct insert passes no hook. An agent's bot user is
-a direct insert that sets no username, so its username stays NULL.
+An OIDC sign-up takes the provider's `preferred_username` instead, lowercased, when it is 3 to 30
+characters of `a-z 0-9 _ .` and no account or agent has it. A later OIDC sign-in leaves the
+username as it is. SCIM sets the username itself, see [SCIM](scim.md#usernames). An agent's bot
+user is a direct insert that sets no username, so its username stays NULL.
 
 The owner changes the name afterwards through `updateUser`. The plugin checks it against other
 accounts on `/update-user` and `/sign-up/email`.

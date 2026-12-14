@@ -7,8 +7,9 @@ import { HttpError } from '#shared/lib';
 // does not require `userName` to be an email address, and some directories set it
 // to a login id that is not one, while `emails` is what SCIM actually calls an
 // email. `userName` is read only as a fallback, for a provider that omits `emails`
-// altogether. `user.username` (the app's own handle, used in @mentions) is a
-// different thing entirely and is derived at creation — SCIM never sets it.
+// altogether. A `userName` that is a valid handle also sets `user.username` (the
+// @mention handle) through the instance's provider, so a person has the same handle
+// here as in the provider's other apps. The response's `userName` stays the address.
 
 const API_URL = process.env.API_URL ?? '';
 

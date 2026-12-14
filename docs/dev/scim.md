@@ -106,6 +106,25 @@ gets — a name missing from a later sync is never removed by this path, only by
 `PATCH /Groups/:id` or an unmapping in the workspace settings.
 
 
+## Usernames
+
+The instance's provider sets the account's username from `userName`, so a person has the same
+@mention handle as in the provider's other apps.
+
+- A `userName` with an "@" is an address. It is read as the email only when `emails` is absent.
+- Any other `userName` is lowercased and used as the username when it is 3 to 30 characters of
+  `a-z 0-9 _ .`. The api ignores any other value, with no error.
+- A create uses that username when no account or agent has it, else derives one from the address.
+- A create that links an existing account keeps the account's username.
+- A PUT or PATCH renames the account. When another account or an agent has the name, the api
+  keeps the old username, logs a warning, writes the other attributes and answers 200.
+- A workspace's provider and the `god`-role account are never renamed.
+- The response's `userName` is the address. A `userName eq` filter matches the address or the
+  username, since Authentik looks a user up by its own username after a 409.
+
+A rename leaves existing mentions as written: a mention stores the username as text, so an old
+mention of the previous name no longer resolves to the person.
+
 ## @repo/auth
 
 What a provider says about a person is kept per provider in `scim_user`, written by

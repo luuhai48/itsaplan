@@ -22,7 +22,7 @@ import {
   sql,
   type Column,
 } from 'drizzle-orm';
-import { generateUsername } from '@repo/auth';
+import { generateUsername, isHandleTaken } from '@repo/auth';
 import { iso } from '#shared/lib';
 import { deleteAccount } from '#shared/account-deletion';
 import { dropWorkspaceMemberships } from '#modules/teams/service';
@@ -154,10 +154,18 @@ const userColumns = {
 
 // ── Users ─────────────────────────────────────────────────────────────────────
 
+// `userName` matches the address or the handle: the response's `userName` is the
+// address, while Authentik looks a user up by its own username after a 409.
 function userWhere(workspaceId: number | null, filter: ScimFilter | null) {
   const seen = inWorkspace(workspaceId);
   if (!filter) return seen;
   if (filter.attribute === 'externalid') return and(seen, eq(scimUser.externalId, filter.value));
+  if (filter.attribute === 'username') {
+    return and(
+      seen,
+      or(emailEq(filter.value), eq(user.username, filter.value.trim().toLowerCase())),
+    );
+  }
   return and(seen, emailEq(filter.value));
 }
 
@@ -227,7 +235,13 @@ async function assertNotWorkspaceOwner(workspaceId: number | null, userId: strin
 
 export async function createScimUser(
   workspaceId: number | null,
-  input: { email: string; name: string; active: boolean; externalId: string | null },
+  input: {
+    email: string;
+    username: string | null;
+    name: string;
+    active: boolean;
+    externalId: string | null;
+  },
 ): Promise<ScimUserRecord> {
   const email = input.email.trim().toLowerCase();
   if (!(await isScimEmailAllowed(workspaceId, email))) {
@@ -268,6 +282,12 @@ export async function createScimUser(
       await tx.update(user).set({ active: input.active }).where(eq(user.id, id));
     }
     if (!id) {
+      // The provider's handle when it is free, else one derived from the address the way
+      // a sign-up derives it.
+      const username =
+        input.username && !(await isHandleTaken(input.username))
+          ? input.username
+          : await generateUsername(email);
       const [created] = await tx
         .insert(user)
         .values({
@@ -276,9 +296,8 @@ export async function createScimUser(
           name: input.name,
           emailVerified: true,
           role: 'user',
-          // The @mention handle, derived from the address the same way a sign-up
-          // derives it. The identity provider does not supply one.
-          username: await generateUsername(email),
+          username,
+          displayUsername: username,
           active: instanceWide ? input.active : true,
         })
         .returning({ id: user.id });
@@ -305,7 +324,13 @@ export async function createScimUser(
 export async function updateScimUser(
   workspaceId: number | null,
   id: string,
-  patch: { email?: string; name?: string; active?: boolean; externalId?: string | null },
+  patch: {
+    email?: string;
+    username?: string;
+    name?: string;
+    active?: boolean;
+    externalId?: string | null;
+  },
 ): Promise<ScimUserRecord | null> {
   const [target] = await db
     .select({ role: user.role, active: scimUser.active })
@@ -333,13 +358,19 @@ export async function updateScimUser(
   return getScimUser(workspaceId, id);
 }
 
-// The account as the instance's provider says it is: its name, its address, and
-// whether it signs in. An address another account holds is refused, since a sign-in
-// matches on it.
+// The account as the instance's provider says it is: its name, its address, its handle
+// and whether it signs in. An address another account holds is refused, since a sign-in
+// matches on it. A handle another account or an agent holds is skipped with a warning
+// and the rest is written: Authentik 2026.8 stops its whole sync at a failed request.
 async function updateAccount(
   id: string,
-  patch: { email?: string; name?: string; active: boolean },
+  patch: { email?: string; username?: string; name?: string; active: boolean },
 ): Promise<void> {
+  let username = patch.username;
+  if (username && (await isHandleTaken(username, id))) {
+    console.warn(`[scim] username '${username}' is taken; user ${id} keeps their own`);
+    username = undefined;
+  }
   const email = patch.email?.trim().toLowerCase();
   if (email) {
     const [clash] = await db
@@ -358,6 +389,7 @@ async function updateAccount(
     .update(user)
     .set({
       ...(email ? { email } : {}),
+      ...(username ? { username, displayUsername: username } : {}),
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       active: patch.active,
       updatedAt: new Date(),

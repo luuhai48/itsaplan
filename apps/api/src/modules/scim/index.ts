@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia';
-import { verifyScimToken } from '@repo/auth';
+import { normalizeHandle, verifyScimToken } from '@repo/auth';
 import { HttpError } from '#shared/lib';
 import { noContent } from '#shared/http';
 import {
@@ -70,10 +70,23 @@ const anyBody = { body: t.Any() };
 // them on every sync gets them accepted and left as they are.
 const ACCOUNT_ATTRIBUTE = /^(username|displayname|name(\..+)?|emails(\[.*])?(\..+)?)$/;
 
+interface AccountPatch {
+  email?: string;
+  name?: string;
+  username?: string;
+}
+
 // What one PATCH operation on an account attribute sets. `name` is the name before it,
-// which a partial name change completes.
-function accountOp(path: string, value: unknown, name: string): { email?: string; name?: string } {
-  if (path === 'username') return { email: readUserNameEmail(value) };
+// which a partial name change completes. A `userName` with an "@" is the address, read
+// only when the request carries no `emails`; any other is the handle, and one the
+// username rules refuse is ignored.
+function accountOp(path: string, value: unknown, name: string, sendsEmails: boolean): AccountPatch {
+  if (path === 'username') {
+    const userName = asString(value, 'userName');
+    if (userName.includes('@')) return sendsEmails ? {} : { email: readUserNameEmail(userName) };
+    const username = normalizeHandle(userName);
+    return username ? { username } : {};
+  }
   if (path.startsWith('emails')) return { email: readEmail(value) };
   if (path === 'displayname' || path === 'name.formatted') return { name: asString(value, 'name') };
   if (path === 'name') return { name: joinName(value as never, name) };
@@ -209,6 +222,7 @@ const scimHandlers = new Elysia({
       const email = readAccountEmail(doc);
       const record = await createScimUser(workspaceId, {
         email,
+        username: normalizeHandle(doc.userName),
         name: joinName(doc.name as never, (doc.displayName as string) || email),
         active: doc.active === undefined ? true : asBoolean(doc.active),
         externalId: typeof doc.externalId === 'string' ? doc.externalId : null,
@@ -242,6 +256,7 @@ const scimHandlers = new Elysia({
         workspaceId === null
           ? {
               email: readAccountEmail(doc),
+              username: normalizeHandle(doc.userName) ?? undefined,
               name: joinName(
                 doc.name as never,
                 (doc.displayName as string) || (await requireUser(workspaceId, params.id)).name,
@@ -268,8 +283,7 @@ const scimHandlers = new Elysia({
   .patch(
     '/Users/:id',
     async ({ workspaceId, removalsOnly, params, body }) => {
-      const patch: { email?: string; name?: string; active?: boolean; externalId?: string | null } =
-        {};
+      const patch: AccountPatch & { active?: boolean; externalId?: string | null } = {};
       const ops = parsePatch(body);
       // The address comes from `emails` when the request carries it, as on a create.
       const sendsEmails = ops.some((op) => op.path!.toLowerCase().startsWith('emails'));
@@ -288,9 +302,9 @@ const scimHandlers = new Elysia({
         else if (path === 'externalid') patch.externalId = asString(op.value, 'externalId');
         else if (!ACCOUNT_ATTRIBUTE.test(path)) {
           throw new ScimError(400, `Attribute '${op.path}' is not writable`, 'invalidPath');
-        } else if (workspaceId === null && !(path === 'username' && sendsEmails)) {
+        } else if (workspaceId === null) {
           const name = patch.name ?? (await requireUser(workspaceId, params.id)).name;
-          Object.assign(patch, accountOp(path, op.value, name));
+          Object.assign(patch, accountOp(path, op.value, name, sendsEmails));
         }
       }
       if (removalsOnly && (patch.active !== false || patch.externalId !== undefined)) {

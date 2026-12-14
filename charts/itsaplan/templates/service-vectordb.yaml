@@ -1,0 +1,19 @@
+{{- if .Values.vectordb.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "itsaplan.fullname" . }}-vectordb
+  labels:
+    {{- include "itsaplan.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vectordb
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5432
+      targetPort: tcp-vectordb
+      protocol: TCP
+      name: tcp-vectordb
+  selector:
+    {{- include "itsaplan.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: vectordb
+{{- end }}

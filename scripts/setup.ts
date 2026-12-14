@@ -364,9 +364,14 @@ if (mode === 'dev') {
   );
 
   const dbPort = await askPort('Postgres', Number(env.get('POSTGRES_PORT') || 5432));
+  const vectorPort = await askPort(
+    'the vector database',
+    Number(env.get('VECTOR_POSTGRES_PORT') || 5433),
+  );
   const apiPort = await askPort('the api', Number(env.get('API_PORT') || 3000));
 
   env.set('POSTGRES_PORT', String(dbPort));
+  env.set('VECTOR_POSTGRES_PORT', String(vectorPort));
   env.set('API_PORT', String(apiPort));
   env.set('API_URL', `http://localhost:${apiPort}`);
   await writeSecrets(env, 'itsaplan-dev_postgres-dev-data');
@@ -377,6 +382,11 @@ if (mode === 'dev') {
   const password = encodeURIComponent(env.get('POSTGRES_PASSWORD'));
 
   env.set('DATABASE_URL', `postgres://${user}:${password}@localhost:${dbPort}/${database}`);
+  // docker-compose.dev.yml uses the same default for a .env older than the vector database.
+  const vectorPassword = encodeURIComponent(env.get('VECTOR_POSTGRES_PASSWORD') || 'itsaplan');
+  const vectorUrl = (name: string) =>
+    `postgres://${user}:${vectorPassword}@localhost:${vectorPort}/${name}`;
+  env.set('VECTOR_DATABASE_URL', vectorUrl('itsaplan_vector'));
   env.save();
 
   const web = new EnvFile(file('apps/web/.env'));
@@ -384,11 +394,11 @@ if (mode === 'dev') {
   web.save();
 
   const spinner = p.spinner();
-  spinner.start('Starting Postgres and RustFS');
+  spinner.start('Starting Postgres, the vector database and RustFS');
   await run(...compose, 'up', '-d');
-  // --wait names postgres only: minio-init is a one-shot and its exit counts as a failure.
-  await run(...compose, 'up', '-d', '--wait', '--no-recreate', 'postgres');
-  spinner.stop('Postgres and RustFS are up');
+  // --wait names the databases only: minio-init is a one-shot and its exit counts as a failure.
+  await run(...compose, 'up', '-d', '--wait', '--no-recreate', 'postgres', 'vectordb');
+  spinner.stop('Postgres, the vector database and RustFS are up');
 
   await matchPort(compose, dbPort);
   await matchCredentials(compose, env);
@@ -410,7 +420,22 @@ if (mode === 'dev') {
     `CREATE DATABASE ${testDatabase}`,
   );
 
+  await exec(
+    ...compose,
+    'exec',
+    '-T',
+    'vectordb',
+    'psql',
+    '-U',
+    user,
+    '-d',
+    'itsaplan_vector',
+    '-c',
+    'CREATE DATABASE itsaplan_vector_test',
+  );
+
   const test = new EnvFile(file('.env.test'));
+  test.set('VECTOR_DATABASE_URL', vectorUrl('itsaplan_vector_test'));
   test.set('DATABASE_URL', `postgres://${user}:${password}@localhost:${dbPort}/${testDatabase}`);
   test.set('API_URL', `http://localhost:${apiPort}`);
   test.set('APP_URL', env.get('APP_URL'));

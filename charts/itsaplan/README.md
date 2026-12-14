@@ -34,6 +34,7 @@ flags and store secrets externally (Sealed Secrets, External Secrets Operator, e
 | Worker            | Deployment                  | always                                 |
 | Bot (Telegram)    | Deployment                  | `bot.enabled` (default `true`)         |
 | PostgreSQL        | StatefulSet + Service + PVC | `postgresql.enabled` (default `true`)  |
+| Vector database   | StatefulSet + Service + PVC | `vectordb.enabled` (default `true`)    |
 | RustFS            | Deployment + Service + PVC  | `minio.enabled` (default `true`)       |
 | RustFS bucket init | Job (Helm hook)            | `minio.enabled`                        |
 | Web Ingress       | Ingress                     | `ingress.enabled`                      |
@@ -313,6 +314,7 @@ god mode, under **License**.
 |------------------------|-------------------------------------------------------------------|---------|
 | `externalDatabase.url` | Database connection string (when `postgresql.enabled` is `false`) | `""`    |
 | `externalS3.endpoint`  | S3 endpoint URL (when `minio.enabled` is `false`)                 | `""`    |
+| `externalVectorDatabase.url` | Vector database connection string (when `vectordb.enabled` is `false`; empty = keyword search only) | `""` |
 
 ### PostgreSQL
 
@@ -330,6 +332,26 @@ god mode, under **License**.
 | `postgresql.nodeSelector`             | Node selector                              | `{}`        |
 | `postgresql.tolerations`              | Tolerations                                | `[]`        |
 | `postgresql.affinity`                 | Affinity                                   | `{}`        |
+
+### Vector database
+
+The vector database of knowledge base search (pro edition). It uses the PostgreSQL user and
+password. It is not backed up: the api indexes an empty one again.
+
+| Key | Description | Default |
+|---|---|---|
+| `vectordb.enabled` | Deploy the vector database in-cluster | `true` |
+| `vectordb.image.repository` | Image repository | `pgvector/pgvector` |
+| `vectordb.image.tag` | Image tag | `pg17` |
+| `vectordb.persistence.size` | PVC size | `5Gi` |
+| `vectordb.persistence.storageClass` | Storage class (empty = cluster default) | `""` |
+| `vectordb.podAnnotations` | Pod annotations | `{}` |
+| `vectordb.resources` | CPU/memory requests and limits | `{}` |
+| `vectordb.nodeSelector` | Node selector | `{}` |
+| `vectordb.tolerations` | Tolerations | `[]` |
+| `vectordb.affinity` | Affinity | `{}` |
+| `embedding.url` | OpenAI-compatible embeddings server ending in `/v1`, 1024-dimension vectors (empty = keyword search only) | `""` |
+| `embedding.apiKey` | Bearer token of the embeddings server | `""` |
 
 ### Object store (RustFS)
 

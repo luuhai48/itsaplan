@@ -215,6 +215,33 @@ postgresql:
   tolerations: []
   affinity: {}
 
+# -- Vector database of knowledge base search (pro edition). It uses the PostgreSQL user and
+# password above. It holds derived data: the api indexes an empty one again.
+vectordb:
+  enabled: true
+  image:
+    repository: pgvector/pgvector
+    tag: "pg17"
+  persistence:
+    size: 5Gi
+    storageClass: ""
+  podAnnotations: {}
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -- External vector database (when vectordb.enabled is false). Empty with vectordb off: keyword
+# search only.
+externalVectorDatabase:
+  url: ""
+
+# -- OpenAI-compatible embeddings server of knowledge base search, returning 1024-dimension
+# vectors. Empty url: keyword search only.
+embedding:
+  url: ""
+  apiKey: ""
+
 # -- In-cluster S3 store (RustFS). The key keeps its MinIO-era name so existing values
 # files and the PVC carry over.
 minio:

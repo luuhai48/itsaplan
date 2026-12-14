@@ -42,3 +42,4 @@ data:
   PRIVACY_URL: {{ .Values.web.env.PRIVACY_URL | quote }}
   TERMS_URL: {{ .Values.web.env.TERMS_URL | quote }}
   EDITION: {{ .Values.edition | quote }}
+  EMBEDDING_URL: {{ .Values.embedding.url | quote }}

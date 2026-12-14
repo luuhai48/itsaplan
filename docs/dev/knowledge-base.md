@@ -205,7 +205,7 @@ as a bearer token. It is configured by the operator, so it does not go through `
 
 | Variable | Meaning |
 |---|---|
-| `VECTOR_DATABASE_URL` | the vector Postgres |
+| `VECTOR_DATABASE_URL` | the vector Postgres; the deploy compose files and the Helm chart set it |
 | `EMBEDDING_URL` | base URL of the embedding server, ending in `/v1` |
 | `EMBEDDING_API_KEY` | bearer token of the embedding server |
 

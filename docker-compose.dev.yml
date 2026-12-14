@@ -4,7 +4,7 @@
 # of running each by hand. The api, web, worker, and Telegram bot apps run on the
 # host via `bun run dev` (watch/hot-reload, turbo) and reach these over localhost.
 #
-#   docker compose -f docker-compose.dev.yml up -d      # starts postgres + rustfs (+ bucket init)
+#   docker compose -f docker-compose.dev.yml up -d      # starts postgres + vectordb + rustfs (+ bucket init)
 #
 # If host port 5432 is taken (a local Postgres is already running),
 # pick another:  POSTGRES_PORT=5433 docker compose -f docker-compose.dev.yml up -d
@@ -29,6 +29,25 @@ services:
       - postgres-dev-data:/var/lib/postgresql/data
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-itsaplan} -d ${POSTGRES_DB:-itsaplan}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Vector database for knowledge base search (pgvector). It holds itsaplan_vector for the api
+  # and itsaplan_vector_test for the tests; scripts/setup.ts creates the test database.
+  vectordb:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-itsaplan}
+      POSTGRES_PASSWORD: ${VECTOR_POSTGRES_PASSWORD:-itsaplan}
+      POSTGRES_DB: itsaplan_vector
+    ports:
+      - '${VECTOR_POSTGRES_PORT:-5433}:5432'
+    volumes:
+      - vectordb-dev-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-itsaplan} -d itsaplan_vector']
       interval: 5s
       timeout: 5s
       retries: 10
@@ -80,3 +99,4 @@ services:
 volumes:
   postgres-dev-data:
   minio-dev-data:
+  vectordb-dev-data:

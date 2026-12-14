@@ -1,6 +1,9 @@
 # Deploy stack
 
 - The deploy composes do not publish the Postgres port.
+- `vectordb` (pgvector) holds the chunks of knowledge base search and only the api reads it. It
+  uses the Postgres user and password, has no migrations and is not backed up: the api creates
+  its schema on start and indexes an empty one again.
 - `docker-compose.pro.yml` and `docker-compose.coolify-pro.yml` run the published Pro images:
   migrate from `vendor/itsaplan/packages/db/src/migrate.ts`, start the api with `./pro-api`. The
   Helm chart does the same with `values-pro.yaml`, which sets the Pro image repositories and

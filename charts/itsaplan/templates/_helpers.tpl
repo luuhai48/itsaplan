@@ -100,3 +100,15 @@ initContainers:
       - secretRef:
           name: {{ include "itsaplan.fullname" . }}
 {{- end }}
+
+{{/*
+Compute the VECTOR_DATABASE_URL of knowledge base search: the override, the in-cluster vectordb,
+or empty (keyword search only).
+*/}}
+{{- define "itsaplan.vectorDatabaseUrl" -}}
+{{- if .Values.externalVectorDatabase.url }}
+{{- .Values.externalVectorDatabase.url }}
+{{- else if .Values.vectordb.enabled }}
+{{- printf "postgres://%s:%s@%s-vectordb:5432/itsaplan_vector" .Values.postgresql.username .Values.secrets.postgresPassword (include "itsaplan.fullname" .) }}
+{{- end }}
+{{- end }}

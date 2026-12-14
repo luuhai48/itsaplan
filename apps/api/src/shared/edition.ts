@@ -15,6 +15,8 @@ import { setRunRefusal } from '#modules/agents/core/run-refusal';
 import { setAgentBuild } from '#modules/agents/core/agent-build';
 import { withToolSearch } from '#modules/agent-tool-search/build';
 import { withKnowledge } from '#modules/knowledge/tools';
+import { vectorDb } from '#modules/knowledge/vector/client';
+import { ensureVectorSchema } from '#modules/knowledge/vector/schema';
 import { setScopeKinds } from '#modules/sync/service';
 import { exaIntegration } from '#modules/exa/integration';
 import { httpServiceIntegration } from '#modules/http-tools/request';
@@ -57,6 +59,13 @@ export function startEditionJobs(): void {
   if (!editionOn()) return;
   startWorkflowSchedules();
   startAgentListener();
+  const vectors = vectorDb();
+  // Without it the knowledge base works and searches by keywords.
+  if (vectors) {
+    ensureVectorSchema(vectors).catch((error: unknown) =>
+      console.error('[knowledge] could not create the vector schema:', error),
+    );
+  }
   // Hourly is enough: retention is set in days.
   setInterval(() => {
     pruneAuditEvents().catch((error: unknown) =>

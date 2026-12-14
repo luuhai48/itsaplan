@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { AgentConfig } from '@mastra/core/agent';
-import { db, knowledgePage, knowledgePageRevision } from '@repo/db';
+import { agentRun, db, knowledgePage, knowledgePageRevision } from '@repo/db';
 import { eq } from 'drizzle-orm';
 import { apiKeyApi, authedApi, createProject, ownWorkspaceId, type Api } from '#tests/helpers/app';
 import { createAgent } from '#tests/helpers/agents';
@@ -56,6 +56,7 @@ async function kbTools(
   projectId: number,
   userId: string | null,
   trigger: AgentRunTrigger = 'schedule',
+  runId?: number,
 ) {
   const config = await withKnowledge(
     { id: 'a', name: 'a', instructions: 'Hi', model: 'x' } as AgentConfig,
@@ -65,6 +66,7 @@ async function kbTools(
       projectId,
       userId,
       trigger,
+      runId,
       routeTools: () => ({}),
     },
   );
@@ -377,6 +379,54 @@ describe('knowledge base', () => {
     expect(Object.keys((await kbTools(agent, ctx.mkt.id, null, 'event')).tools)).toContain(
       'kb_update_page',
     );
+  });
+
+  it('bounds a status or event run by the KB reach of whoever started its chain', async () => {
+    const ctx = await setup();
+    await turnOn(ctx);
+    const agent = await internalAgent(ctx.asOwner);
+    await setAccess(ctx, agent.id, 'edit');
+    const reader = await ctx.join();
+    // A status run has no route that queues it without a schedule and an issue move, so the rows
+    // are written here: a run the reader started, and one an agent queued during it.
+    const queue = (values: {
+      startedByUserId: string | null;
+      parentRunId?: number;
+      rootRunId?: number;
+    }) =>
+      db
+        .insert(agentRun)
+        .values({
+          agentId: agent.id,
+          projectId: ctx.mkt.id,
+          trigger: 'status',
+          prompt: 'p',
+          threadId: 't',
+          ...values,
+        })
+        .returning({ id: agentRun.id })
+        .then(([row]) => row!.id);
+    const first = await queue({ startedByUserId: reader.userId });
+    const chained = await queue({
+      startedByUserId: agent.userId,
+      parentRunId: first,
+      rootRunId: first,
+    });
+    const timed = await queue({ startedByUserId: null });
+
+    for (const runId of [first, chained]) {
+      const { tools } = await kbTools(agent, ctx.mkt.id, null, 'status', runId);
+      expect(await tools.kb_list_pages!.execute({}, {})).toMatchObject({
+        pages: expect.any(Array),
+      });
+      expect(
+        await tools.kb_create_page!.execute({ title: 'X', content: 'y', parentId: null }, {}),
+      ).toMatchObject({ error: 'Whoever started this run may not edit the knowledge base' });
+    }
+    const { tools } = await kbTools(agent, ctx.mkt.id, null, 'status', timed);
+    expect(
+      await tools.kb_create_page!.execute({ title: 'X', content: 'y', parentId: null }, {}),
+    ).toMatchObject({ id: expect.any(Number) });
   });
 
   it('never takes an agent bot user as a person', async () => {

@@ -1,5 +1,7 @@
 import type { AgentConfig } from '@mastra/core/agent';
 import { createTool } from '@mastra/core/tools';
+import { agentRun, db } from '@repo/db';
+import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { AgentWork } from '#modules/agents/core/agent-build';
 import type { AgentRunTrigger } from '#modules/agents/model';
@@ -58,9 +60,23 @@ function refuseSensitive(...texts: (string | undefined)[]): void {
 // run an external agent queues with its key, gets no tools: nobody's reach would bound it.
 const PROJECT_WORK = new Set<AgentRunTrigger>(['schedule', 'status', 'event']);
 
+// Who started the chain a run belongs to: the person or agent bot that queued its first run or
+// made the change that started it; null for a timed schedule.
+async function chainStarter(runId: number | undefined): Promise<string | null> {
+  if (runId == null) return null;
+  const [row] = await db
+    .select({ startedBy: agentRun.startedByUserId })
+    .from(agentRun)
+    .where(
+      eq(agentRun.id, sql`(SELECT coalesce(root_run_id, id) FROM ${agentRun} WHERE id = ${runId})`),
+    );
+  return row?.startedBy ?? null;
+}
+
 // The knowledge base tools of an agent whose Knowledge setting is on. A write is recorded as the
 // agent's bot user. For a person's work, they act only while that person may take the same
-// action in the knowledge base.
+// action in the knowledge base. Project work that a change started is bounded the same way by
+// whoever made the change, so a status or event run cannot write what its starter may not.
 export async function withKnowledge(config: AgentConfig, work: AgentWork): Promise<AgentConfig> {
   if (!work.userId && !(work.trigger && PROJECT_WORK.has(work.trigger))) return config;
   const kb = await agentKnowledgeBase(work.agentId, work.teamId);
@@ -69,17 +85,14 @@ export async function withKnowledge(config: AgentConfig, work: AgentWork): Promi
   if (!agent) return config;
   const agentUserId = agent.userId;
   const { workspaceId } = kb;
+  const boundBy = work.userId ?? (await chainStarter(work.runId));
+  const who = work.userId ? 'The person you work for' : 'Whoever started this run';
 
   async function assertReach(wanted: KnowledgeReach = 'read'): Promise<void> {
-    if (!work.userId) return;
-    const reach = await personReach(workspaceId, work.userId);
+    if (!boundBy) return;
+    const reach = await personReach(workspaceId, boundBy);
     if (!reach || (wanted === 'edit' && reach !== 'edit')) {
-      throw new HttpError(
-        403,
-        wanted === 'read'
-          ? 'The person you work for may not read the knowledge base'
-          : 'The person you work for may not edit the knowledge base',
-      );
+      throw new HttpError(403, `${who} may not ${wanted} the knowledge base`);
     }
   }
 

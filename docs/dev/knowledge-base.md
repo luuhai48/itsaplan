@@ -118,11 +118,12 @@ and the KB of its workspace, and nothing else.
 |---|---|---|
 | A run or chat for a person | while that person reads the KB | also while that person edits the KB |
 | A Mattermost run | the same, for the person who asked | the same |
-| A schedule, status or event run with no person | yes | with read and edit |
+| A run on a schedule's timer | yes | with read and edit |
+| A status or event run with no person | while the person who started the first run of its chain reads the KB | also while that person edits the KB |
 | Any other work with no person, such as a run an external agent queues with its key | no tools | no tools |
 
 The check runs inside each KB tool call. A person who may not read the KB gets an error from every
-KB tool.
+KB tool. A status or event run whose chain an agent started outside any run gets an error too.
 
 **Prompt.** An agent with access gets a paragraph in its system prompt:
 
@@ -366,9 +367,10 @@ rest.
 
 - **Two copies of the editor features.** Live editing, revisions and assets exist for Docs pages
   and for KB pages. A fix in one needs a check in the other.
-- **Runs with no person.** A schedule run on its cron or on an event works for nobody, so its KB
-  tools use the agent's access only. Whoever sets up such a schedule decides what it reads into
-  the project. A schedule run by hand works for the person who runs it.
+- **Runs with no person.** A schedule run on its timer works for nobody, so its KB tools use the
+  agent's access only. Whoever sets up such a schedule decides what it reads into the project. A
+  status or event run is bounded by the person whose change started it. A schedule run by hand
+  works for the person who runs it.
 - **Agent writes.** An agent can write a wrong fact. Revisions restore it, and the page history
   shows what agents changed.
 - **Model provider.** Every KB page an agent reads goes to its model provider.

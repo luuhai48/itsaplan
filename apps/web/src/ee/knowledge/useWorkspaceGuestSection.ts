@@ -1,3 +1,5 @@
+'use client';
+
 import proEdition from '../proEdition';
 import { useReadableKnowledge } from './useKnowledgePages';
 

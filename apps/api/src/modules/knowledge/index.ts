@@ -18,6 +18,7 @@ import {
   ArchivePageBody,
   CreatePageBody,
   IndexStatusResponse,
+  IssueSearchResponse,
   KnowledgeEditorsBody,
   KnowledgeEnabledBody,
   KnowledgeSettingsResponse,
@@ -33,7 +34,7 @@ import {
   pageParams,
   revisionParams,
 } from './model';
-import { personScope, search } from './search';
+import { personScope, search, searchIssuesByMeaning } from './search';
 import { indexStatus, reindexWorkspace } from './vector/status';
 import {
   createPage,
@@ -205,6 +206,25 @@ export const knowledgeRoutes = new Elysia({
       detail: {
         summary: 'Search knowledge base pages and issues',
         description: 'By meaning and by keywords. Issues come from the projects the caller reads.',
+      },
+    },
+  )
+
+  .get(
+    '/knowledge/:workspaceId/issues/search',
+    async ({ params, user, query }) => {
+      const userId = await reach(params.workspaceId, user);
+      return searchIssuesByMeaning(params.workspaceId, query.q, userId);
+    },
+    {
+      params: workspaceParams,
+      query: PageSearchQuery,
+      response: { 200: IssueSearchResponse, ...commonErrors },
+      detail: {
+        summary: 'Search issues by meaning',
+        description:
+          'The issues of the workspace the caller reads, found through the knowledge base ' +
+          'index. No pages.',
       },
     },
   )

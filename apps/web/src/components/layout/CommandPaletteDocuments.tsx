@@ -62,7 +62,13 @@ export default function CommandPaletteDocuments({
               router.push(documentPath(projectKey, item.id));
             }}
           >
-            <FileText />
+            {item.icon ? (
+              <span aria-hidden className="grid size-4 shrink-0 place-items-center leading-none">
+                {item.icon}
+              </span>
+            ) : (
+              <FileText />
+            )}
             <span className="min-w-0 flex-1 truncate" dir="auto">
               {item.title || t('untitled')}
             </span>

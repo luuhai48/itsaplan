@@ -122,7 +122,7 @@ export async function withKnowledge(config: AgentConfig, work: AgentWork): Promi
       execute: async ({ query }) =>
         answer(async () => {
           await assertReach();
-          return { results: await search(workspaceId, query, await runScope()) };
+          return { results: (await search(workspaceId, query, await runScope())).hits };
         }),
     }),
     kb_list_pages: createTool({

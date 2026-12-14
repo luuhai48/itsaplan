@@ -378,7 +378,12 @@ export async function listDocuments(
     .select(columns)
     .from(projectDocument)
     .where(and(...conditions))
-    .orderBy(asc(projectDocument.position), asc(projectDocument.id));
+    .orderBy(
+      // A search lists first the documents whose title holds the whole query.
+      ...(term ? [desc(ilike(projectDocument.title, likePattern(term)))] : []),
+      asc(projectDocument.position),
+      asc(projectDocument.id),
+    );
   const visibleIds = new Set(rows.map((row) => row.id));
   const ids = rows.map((row) => row.id);
   const favorites = await favoriteDocumentIds(db, userId, ids);

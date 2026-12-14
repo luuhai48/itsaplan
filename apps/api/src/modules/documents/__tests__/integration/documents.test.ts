@@ -86,6 +86,13 @@ describe('documents', () => {
     expect(wildcard.data).toEqual([]);
     expect(nul.data).toEqual([]);
 
+    // A title that holds the whole query comes before a document higher in the tree whose
+    // text holds it.
+    const titled = await documents(owner.api).post({ title: 'Release workflow' });
+    const byWhole = await documents(owner.api).get({ query: { q: 'release workflow' } });
+    expect(byWhole.data?.map((document) => document.id)).toEqual([titled.data!.id, documentId]);
+    await documents(owner.api)({ documentId: titled.data!.id }).archive.post({ version: 1 });
+
     const read = await documents(owner.api)({ documentId }).get();
     expect(read.status).toBe(200);
     expect(read.data).toMatchObject(updated.data!);

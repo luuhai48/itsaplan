@@ -227,6 +227,8 @@ agents work, and `kb_search` falls back to a title and content match on KB pages
    the person the run is bound by reads its issues.
 2. It embeds the query and takes the 30 nearest chunks by cosine and the 30 best keyword matches
    by trigram word similarity, both filtered to those sources.
+   - A chunk more than 0.05 in cosine distance further than the nearest one is dropped.
+   - A keyword match needs a word similarity of 0.8: nearly the whole query is in the chunk.
 3. It merges the two lists by Reciprocal Rank Fusion and keeps the best 8, at most 2 per source.
 4. When the whole query is an issue key, such as `DEV-42` or `dev-42`, the issue with that key in
    those projects comes first. The indexed text holds no issue key.
@@ -240,6 +242,35 @@ text, and finds no issues.
 
 A result names its kind (`page` or `issue`), title, a snippet of up to 300 characters, and for an
 issue its key. In the rail an issue opens in its project.
+
+The answer also says whether it is `confident`. Both conditions must hold:
+
+- The nearest source by meaning is at most 0.42 in cosine distance from the query.
+- It is at least 0.03 nearer than the next source.
+
+Keyword-only search is never confident. The thresholds were measured with bge-m3 on a workspace of
+about 60 issues.
+
+Search runs in two places:
+
+- The rail of the KB searches that workspace's KB, pages and issues.
+- The command palette (`Ctrl+K`) finds issues by meaning through the index of every KB the user
+  reads. It never lists or links a KB page: the KB index only helps it find issues.
+
+The palette adds the issues of a confident answer only. An answer that is not confident lists the
+least far issues, which would push the documents down. The palette merges the issues into its own
+issue groups: the open project's issues, and the other projects' groups. An issue found both by
+text and by meaning is listed once. The issues found by meaning come before the text matches unless
+an issue title found by text contains the query, or the query is an issue key. The palette shows its results once both searches have
+answered, so the order is set once.
+
+Project documents are not indexed. The palette finds them by the words of their title and text,
+and lists first the documents whose title holds the whole query. The Docs group comes before the
+issue groups when a document title holds the query, no issue title does, and the palette puts no
+issue found by meaning first.
+
+Both places send a query once typing has paused for 500 ms, because each query calls the embedding
+server.
 
 An agent searches only its own run project and the KB, so `kb_search` never returns issues of a
 third project.

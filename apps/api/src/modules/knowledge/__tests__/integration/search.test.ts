@@ -20,6 +20,10 @@ const vectors = url ? new SQL(url) : null;
 const TOPICS = [
   ['renewal', 'contract', 'gia hạn', 'hợp đồng'],
   ['login', 'password', 'đăng nhập', 'mật khẩu'],
+  // Topics no source covers: a query naming them is far from every source.
+  ['retrospective'],
+  ['kanban'],
+  ['okr'],
 ];
 const stub = { failing: false };
 const server = Bun.serve({
@@ -108,18 +112,65 @@ describe.skipIf(!vectors)('knowledge search', () => {
     await drain();
 
     // The seeded Customers section also speaks of renewals; both rank above the other sections.
-    const renewal = (await ctx.kb.search.get({ query: { q: 'When is the renewal?' } })).data!;
+    const renewal = (await ctx.kb.search.get({ query: { q: 'When is the renewal?' } })).data!.hits;
     const acme = renewal.findIndex((hit) => hit.id === page.id);
     expect(acme).toBeLessThan(2);
     expect(renewal[acme]).toMatchObject({ kind: 'page', title: 'Acme', issueKey: null });
     expect(renewal[acme]!.snippet).toBe('The contract runs to May 2027.');
 
     const login = (await ctx.kb.search.get({ query: { q: 'Lỗi đăng nhập' } })).data!;
-    expect(login[0]).toMatchObject({
+    expect(login.hits[0]).toMatchObject({
       kind: 'issue',
       id: issue.id,
       issueKey: `MKT-${issue.sequenceNumber}`,
     });
+  });
+
+  it('drops sources far from the best match and says when the best one stands apart', async () => {
+    const ctx = await setup();
+    await ctx.kb.pages.post({ title: 'Acme', content: 'The contract runs to May 2027.' });
+    const issue = await ctx.issueIn('MKT', 'Users cannot sign in', 'Wrong password error.');
+    await ctx.issueIn('MKT', 'Dark mode', 'Add a dark theme.');
+    await drain();
+
+    const login = (await ctx.kb.search.get({ query: { q: 'Lỗi đăng nhập' } })).data!;
+    expect(login.hits.map((hit) => hit.id)).toEqual([issue.id]);
+    expect(login.confident).toBe(true);
+
+    // Acme and the seeded Customers section are equally near, so neither stands apart.
+    const renewal = (await ctx.kb.search.get({ query: { q: 'When is the renewal?' } })).data!;
+    expect(renewal.hits.length).toBeGreaterThanOrEqual(2);
+    expect(renewal.hits.every((hit) => hit.kind === 'page')).toBe(true);
+    expect(renewal.confident).toBe(false);
+  });
+
+  it('finds the issues the person reads by meaning, as full issue hits with no pages', async () => {
+    const ctx = await setup();
+    await ctx.kb.pages.post({ title: 'Login help', content: 'Reset your password here.' });
+    const issue = await ctx.issueIn('MKT', 'Users cannot sign in', 'Wrong password error.');
+    await ctx.issueIn('OPS', 'Password reset broken', 'Login loop.');
+    await ctx.issueIn('MKT', 'Dark mode', 'Add a dark theme.');
+    await drain();
+    const member = await ctx.join();
+    await ctx.api
+      .projects({ projectKey: 'MKT' })
+      .members.post({ userId: member.userId, role: 'member' });
+    const issues = member.client.knowledge({ workspaceId: ctx.workspaceId }).issues.search;
+
+    const login = (await issues.get({ query: { q: 'Lỗi đăng nhập' } })).data!;
+    expect(login.issues.map((hit) => hit.id)).toEqual([issue.id]);
+    expect(login.issues[0]).toMatchObject({
+      identifier: `MKT-${issue.sequenceNumber}`,
+      projectKey: 'MKT',
+      column: { stateType: expect.any(String) },
+    });
+    expect(login.confident).toBe(true);
+
+    // Half of this query is on the topic of the issue, so the issue is the nearest by far, yet
+    // too far to be a clear match.
+    const vague = (await issues.get({ query: { q: 'password retrospective kanban okr' } })).data!;
+    expect(vague.issues.map((hit) => hit.id)).toEqual([issue.id]);
+    expect(vague.confident).toBe(false);
   });
 
   it('puts the issue a query names by key first, within the projects the person reads', async () => {
@@ -131,8 +182,8 @@ describe.skipIf(!vectors)('knowledge search', () => {
     await drain();
     const named = issues[0]!;
 
-    const byKey = (await ctx.kb.search.get({ query: { q: ` mkt-${named.sequenceNumber} ` } }))
-      .data!;
+    const byKey = (await ctx.kb.search.get({ query: { q: ` mkt-${named.sequenceNumber} ` } })).data!
+      .hits;
     expect(byKey[0]).toMatchObject({
       kind: 'issue',
       id: named.id,
@@ -148,7 +199,7 @@ describe.skipIf(!vectors)('knowledge search', () => {
       await member.client.knowledge({ workspaceId: ctx.workspaceId }).search.get({
         query: { q: `OPS-${ops.sequenceNumber}` },
       })
-    ).data!;
+    ).data!.hits;
     expect(hidden.some((hit) => hit.kind === 'issue' && hit.id === ops.id)).toBe(false);
   });
 
@@ -166,7 +217,7 @@ describe.skipIf(!vectors)('knowledge search', () => {
       await member.client.knowledge({ workspaceId: ctx.workspaceId }).search.get({
         query: { q: 'login password' },
       })
-    ).data!;
+    ).data!.hits;
     const issues = hits.filter((hit) => hit.kind === 'issue');
     expect(issues.map((hit) => hit.id)).toEqual([visible.id]);
   });
@@ -215,8 +266,19 @@ describe.skipIf(!vectors)('knowledge search', () => {
     const page = (await ctx.kb.pages.post({ title: 'Acme', content: 'Contact Lan Nguyen.' })).data!;
     await drain();
     stub.failing = true;
-    const hits = (await ctx.kb.search.get({ query: { q: 'Lan Nguyen' } })).data!;
-    expect(hits.map((hit) => hit.id)).toEqual([page.id]);
+    const result = (await ctx.kb.search.get({ query: { q: 'Lan Nguyen' } })).data!;
+    expect(result.hits.map((hit) => hit.id)).toEqual([page.id]);
+    expect(result.confident).toBe(false);
+  });
+
+  it('matches keywords only when nearly the whole query is in the text', async () => {
+    const ctx = await setup();
+    await ctx.kb.pages.post({ title: 'Boards', content: 'See the MKT board.' });
+    await drain();
+    stub.failing = true;
+    // "MKT-1" shares the word MKT with the page, two thirds of its trigrams.
+    const hits = (await ctx.kb.search.get({ query: { q: 'MKT-1' } })).data!.hits;
+    expect(hits).toEqual([]);
   });
 
   it('drops a source archived since it was indexed', async () => {
@@ -224,7 +286,7 @@ describe.skipIf(!vectors)('knowledge search', () => {
     const page = (await ctx.kb.pages.post({ title: 'Acme', content: 'Contract renewal.' })).data!;
     await drain();
     await ctx.kb.pages({ pageId: page.id }).archived.put({ archived: true });
-    const hits = (await ctx.kb.search.get({ query: { q: 'renewal' } })).data!;
+    const hits = (await ctx.kb.search.get({ query: { q: 'renewal' } })).data!.hits;
     expect(hits.map((hit) => hit.id)).not.toContain(page.id);
   });
 

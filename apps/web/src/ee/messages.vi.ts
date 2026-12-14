@@ -313,7 +313,7 @@ export const cloudMessagesVi: typeof cloudMessages = {
       newPage: 'Trang mới',
       newSubpage: 'Trang con mới',
       pageCreated: 'Đã tạo trang',
-      searchPages: 'Tìm trang',
+      searchKnowledge: 'Tìm trong kho tri thức',
       noResults: 'Không có kết quả nào khớp',
       index: 'Chỉ mục tìm kiếm',
       indexHint:

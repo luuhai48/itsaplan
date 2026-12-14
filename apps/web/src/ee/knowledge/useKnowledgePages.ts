@@ -84,14 +84,24 @@ export interface KnowledgeSearchHit {
   issueKey: string | null;
 }
 
-export function useKnowledgeSearch(workspaceId: number, q: string) {
-  return useQuery({
+export interface KnowledgeSearchResult {
+  hits: KnowledgeSearchHit[];
+  // The best hit is a clear match by meaning, well ahead of the next one.
+  confident: boolean;
+}
+
+export function knowledgeSearch(workspaceId: number, q: string) {
+  return {
     queryKey: ['knowledge', workspaceId, 'search', q],
     queryFn: () =>
-      request<KnowledgeSearchHit[]>(`${base(workspaceId)}/search?${new URLSearchParams({ q })}`),
+      request<KnowledgeSearchResult>(`${base(workspaceId)}/search?${new URLSearchParams({ q })}`),
     enabled: q.length > 0,
     placeholderData: keepPreviousData,
-  });
+  };
+}
+
+export function useKnowledgeSearch(workspaceId: number, q: string) {
+  return useQuery(knowledgeSearch(workspaceId, q));
 }
 
 export function useKnowledgeRevisions(workspaceId: number, pageId: number) {

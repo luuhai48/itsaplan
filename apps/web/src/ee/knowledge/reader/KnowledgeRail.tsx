@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Plus, Settings } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { toast } from 'sonner';
 import DocumentIconButton from '@/features/documents/components/DocumentIconButton';
 import DocumentsRailIcon from '@/features/documents/components/DocumentsRailIcon';
@@ -35,7 +36,8 @@ export default function KnowledgeRail({
   const archived = useKnowledgePages(workspaceId, true, canRead);
   const create = useCreateKnowledgePage(workspaceId);
   const [search, setSearch] = useState('');
-  const term = search.trim();
+  // Each search calls the embedding server, so a query is sent once typing pauses.
+  const term = useDebouncedValue(search.trim(), 500);
   const live = pages.data ?? [];
 
   async function addPage(parentId: number | null) {

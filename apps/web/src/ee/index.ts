@@ -13,6 +13,7 @@ export { default as serverBrand } from './serverBrand';
 export { default as SidebarBrandAction } from './SidebarBrandAction';
 export { default as SidebarFooterAction } from './SidebarFooterAction';
 export { default as useBrand } from './useBrand';
+export { default as usePaletteExtras } from './knowledge/usePaletteKnowledge';
 export { default as useProjectSettingsSections } from './useProjectSettingsSections';
 export { default as WorkspaceRailActions } from './WorkspaceRailActions';
 export { default as useToolSources } from './http-tools/useToolSources';

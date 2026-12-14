@@ -1,4 +1,5 @@
 import { t } from 'elysia';
+import { CrossProjectIssueHitResponse } from '#modules/issues/model';
 
 export const KnowledgeAccess = t.UnionEnum(['off', 'read', 'edit']);
 
@@ -74,15 +75,27 @@ export const UpdatePageBody = t.Object({
 
 export const ArchivePageBody = t.Object({ archived: t.Boolean() });
 
-export const PageSearchResponse = t.Array(
-  t.Object({
-    kind: t.Union([t.Literal('page'), t.Literal('issue')]),
-    id: t.Number(),
-    title: t.String(),
-    snippet: t.String(),
-    issueKey: t.Nullable(t.String()),
+export const PageSearchResponse = t.Object({
+  hits: t.Array(
+    t.Object({
+      kind: t.Union([t.Literal('page'), t.Literal('issue')]),
+      id: t.Number(),
+      title: t.String(),
+      snippet: t.String(),
+      issueKey: t.Nullable(t.String()),
+    }),
+  ),
+  confident: t.Boolean({
+    description: 'The best hit is a clear match by meaning, well ahead of the next one.',
   }),
-);
+});
+
+export const IssueSearchResponse = t.Object({
+  issues: t.Array(CrossProjectIssueHitResponse),
+  confident: t.Boolean({
+    description: 'The best issue is a clear match by meaning, well ahead of the next one.',
+  }),
+});
 
 export const IndexStatusResponse = t.Object({
   chunks: t.Number(),

@@ -316,7 +316,7 @@ export const cloudMessages = {
       newPage: 'New page',
       newSubpage: 'New subpage',
       pageCreated: 'Page created',
-      searchPages: 'Search pages',
+      searchKnowledge: 'Search the knowledge base',
       noResults: 'Nothing matches',
       index: 'Search index',
       indexHint: 'Search finds pages and issues by meaning. Changes are indexed within seconds.',

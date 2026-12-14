@@ -286,9 +286,12 @@ describe('knowledge base', () => {
     await turnOn(ctx);
     const acme = (await ctx.kb.pages.post({ title: 'Acme', content: 'Renews in May.' })).data!;
     const found = await ctx.kb.search.get({ query: { q: 'What about Acme?' } });
-    expect(found.data).toEqual([
-      { kind: 'page', id: acme.id, title: 'Acme', snippet: 'Renews in May.', issueKey: null },
-    ]);
+    expect(found.data).toEqual({
+      hits: [
+        { kind: 'page', id: acme.id, title: 'Acme', snippet: 'Renews in May.', issueKey: null },
+      ],
+      confident: false,
+    });
   });
 
   it('gives an agent no tools while its Knowledge or the knowledge base is off', async () => {

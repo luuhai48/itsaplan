@@ -677,6 +677,7 @@ export async function listIssuesInProjects(
   projectIds: number[],
   filters: FieldFilters &
     IssueOrder & {
+      ids?: number[];
       cycleIds?: number[];
       parentIds?: number[];
       stateTypes?: IssueStateType[];
@@ -687,6 +688,7 @@ export async function listIssuesInProjects(
   if (!projectIds.length) return [];
   const conds: SQL[] = [inArray(issue.projectId, projectIds), ...fieldConds(filters)];
   if (!opts.includeArchived) conds.push(isNull(issue.archivedAt));
+  if (filters.ids) conds.push(inArray(issue.id, filters.ids));
   if (filters.cycleIds) conds.push(inArray(issue.cycleId, filters.cycleIds));
   if (filters.parentIds) conds.push(inArray(issue.parentId, filters.parentIds));
   if (filters.stateTypes) conds.push(inArray(projectColumn.stateType, filters.stateTypes));

@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { JSDOM } from 'jsdom';
+import { ShellCtx, type ShellContext } from '@/context/shellContext';
 import palette from '../../../messages/en/palette.json';
 import common from '../../../messages/en/common.json';
 import documents from '../../../messages/en/documents.json';
@@ -87,6 +88,7 @@ let root: Root;
 let client: QueryClient;
 let requests: URL[];
 let initiativeHits: unknown[];
+let documentHits: unknown[];
 let currentHits: unknown[];
 let held: Promise<void> | null;
 let heldCurrent: Promise<void> | null;
@@ -114,8 +116,18 @@ async function settle(ms = 0) {
   await act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 }
 
-async function render(project: { key: string; id: number } | null) {
+// `withDocuments` opens the project with Docs on, as a member who reads them.
+async function render(project: { key: string; id: number } | null, withDocuments = false) {
   const { default: CommandPalette } = await import('./CommandPalette');
+  const shell = withDocuments
+    ? ({
+        project: {
+          project: { id: project!.id, ref: project!.key, documentsEnabled: true },
+          viewer: { role: 'owner' },
+          permissions: {},
+        },
+      } as unknown as ShellContext)
+    : null;
   await act(async () =>
     root.render(
       <AppRouterContext.Provider value={{ push() {}, prefetch() {} } as never}>
@@ -125,14 +137,16 @@ async function render(project: { key: string; id: number } | null) {
             messages={{ palette, common, documents }}
             timeZone="UTC"
           >
-            <CommandPalette
-              open
-              onOpenChange={() => {}}
-              sections={[]}
-              currentProjectKey={project?.key ?? null}
-              currentProjectId={project?.id ?? null}
-              onOpenIssue={() => {}}
-            />
+            <ShellCtx.Provider value={shell}>
+              <CommandPalette
+                open
+                onOpenChange={() => {}}
+                sections={[]}
+                currentProjectKey={project?.key ?? null}
+                currentProjectId={project?.id ?? null}
+                onOpenIssue={() => {}}
+              />
+            </ShellCtx.Provider>
           </NextIntlClientProvider>
         </QueryClientProvider>
       </AppRouterContext.Provider>,
@@ -174,6 +188,7 @@ beforeEach(async () => {
   held = null;
   heldCurrent = null;
   initiativeHits = [];
+  documentHits = [];
   currentHits = [currentHit];
   Object.defineProperties(globalThis, {
     getComputedStyle: { configurable: true, value: dom.window.getComputedStyle.bind(dom.window) },
@@ -207,6 +222,7 @@ beforeEach(async () => {
           return Response.json(currentHits);
         }
         if (url.pathname === '/initiatives/search') return Response.json(initiativeHits);
+        if (url.pathname.endsWith('/documents')) return Response.json(documentHits);
         return Response.json(null);
       },
     },
@@ -368,5 +384,44 @@ describe('CommandPalette initiative search', () => {
 
     assert.equal(initiativeRequests().length, 1);
     assert.deepEqual(headings(), ['Issues', 'Engineering / OperationsOPS']);
+  });
+});
+
+describe('CommandPalette document search', () => {
+  const doc = (id: number, title: string, icon: string | null = null) => ({
+    id,
+    title,
+    icon,
+    parentId: null,
+    position: id,
+    isPrivate: false,
+    isFavorite: false,
+  });
+
+  it('puts the documents first when a document title holds the query and no issue title does', async () => {
+    documentHits = [doc(3, 'Release process', '🚀'), doc(2, 'Engineering handbook')];
+    await render({ key: 'eng.MKT', id: 1 }, true);
+    await type('release process');
+    assert.deepEqual(headings(), ['Docs', 'Issues', 'Engineering / OperationsOPS']);
+    // A document shows its own icon, or the file glyph when it has none.
+    const [rocket, handbook] = [
+      ...document.querySelectorAll('[cmdk-item][data-value^="document-hit:"]'),
+    ];
+    assert.equal(rocket!.textContent, '🚀Release process');
+    assert.ok(handbook!.querySelector('svg'));
+  });
+
+  it('keeps the issues first when an issue title holds the query too', async () => {
+    documentHits = [doc(3, 'Launch plan review')];
+    await render({ key: 'eng.MKT', id: 1 }, true);
+    await type('launch');
+    assert.deepEqual(headings(), ['Issues', 'Docs', 'Engineering / OperationsOPS']);
+  });
+
+  it('keeps the issues first when the documents match only in their text', async () => {
+    documentHits = [doc(2, 'Engineering handbook')];
+    await render({ key: 'eng.MKT', id: 1 }, true);
+    await type('release process');
+    assert.deepEqual(headings(), ['Issues', 'Docs', 'Engineering / OperationsOPS']);
   });
 });

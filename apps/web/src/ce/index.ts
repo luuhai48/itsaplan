@@ -31,6 +31,7 @@ export { default as useCopySections } from './useCopySections';
 export { default as useCycleReportSections } from './useCycleReportSections';
 export { default as useGodSectionsOff } from './useGodSectionsOff';
 export { default as useImportSources } from './useImportSources';
+export { default as usePaletteExtras } from './usePaletteExtras';
 export { default as useProjectSettingsSections } from './useProjectSettingsSections';
 export { default as useToolSources } from './useToolSources';
 export { default as useWorkspaceGuestSection } from './useWorkspaceGuestSection';

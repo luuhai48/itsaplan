@@ -18,6 +18,13 @@ export interface SearchHit {
   issueKey: string | null;
 }
 
+export interface SearchResult {
+  hits: SearchHit[];
+  // The best hit by meaning stands apart from the next source, so a caller may rank it above
+  // matches of its own.
+  confident: boolean;
+}
+
 interface Ranked {
   source_kind: 'page' | 'issue';
   source_id: number;
@@ -31,6 +38,16 @@ const SNIPPET = 300;
 // The constant of Reciprocal Rank Fusion: it keeps one list's first hit from outweighing a source
 // both lists rank well.
 const RRF_K = 60;
+// Cosine distances measured with bge-m3 on a workspace of about 60 issues. A source further than
+// SPREAD from the best is unrelated. A clear match is no further than CONFIDENT_DISTANCE and
+// CONFIDENT_GAP nearer than the next source; without the first rule a query on a topic no source
+// covers ("retro") is confident about whichever source is least far.
+const SPREAD = 0.05;
+const CONFIDENT_GAP = 0.03;
+const CONFIDENT_DISTANCE = 0.42;
+// The keyword list takes a chunk only when nearly the whole query is in it. pg_trgm's default of
+// 0.6 lets "HUB-1" match every text that holds "HUB-".
+const WORD_SIMILARITY = 0.8;
 // The chunks hold no issue key, so a query that is a key is looked up in the main database.
 const ISSUE_KEY = /^([A-Za-z][A-Za-z0-9]{0,9})-([1-9][0-9]{0,8})$/;
 
@@ -85,8 +102,8 @@ export async function searchKnowledge(
   workspaceId: number,
   query: string,
   scope: SearchScope,
-): Promise<SearchHit[]> {
-  if (!scope.pages && scope.projectIds.length === 0) return [];
+): Promise<SearchResult> {
+  if (!scope.pages && scope.projectIds.length === 0) return { hits: [], confident: false };
   const pages = scope.pages ? vectors`source_kind = 'page' OR ` : vectors``;
   const inScope =
     scope.projectIds.length > 0
@@ -94,13 +111,25 @@ export async function searchKnowledge(
       : vectors`source_kind = 'page'`;
 
   let byMeaning: Ranked[] = [];
+  let confident = false;
   try {
     const [vector] = await embed([query]);
-    byMeaning = await vectors`
-      SELECT source_kind, source_id, content FROM knowledge_chunk
+    const near: (Ranked & { distance: number })[] = await vectors`
+      SELECT source_kind, source_id, content,
+        embedding <=> ${`[${vector!.join(',')}]`}::vector AS distance
+      FROM knowledge_chunk
       WHERE workspace_id = ${workspaceId} AND ${inScope}
-      ORDER BY embedding <=> ${`[${vector!.join(',')}]`}::vector
+      ORDER BY distance
       LIMIT ${CANDIDATES}`;
+    const best = near[0]?.distance ?? 0;
+    byMeaning = near.filter((row) => row.distance <= best + SPREAD);
+    const next = near.find(
+      (row) => row.source_kind !== near[0]!.source_kind || row.source_id !== near[0]!.source_id,
+    );
+    confident =
+      near.length > 0 &&
+      best <= CONFIDENT_DISTANCE &&
+      (!next || next.distance - best >= CONFIDENT_GAP);
   } catch (error) {
     if (Date.now() - lastEmbedError > 60_000) {
       lastEmbedError = Date.now();
@@ -110,6 +139,7 @@ export async function searchKnowledge(
   const byWords: Ranked[] = await vectors`
     SELECT source_kind, source_id, content FROM knowledge_chunk
     WHERE workspace_id = ${workspaceId} AND ${inScope} AND ${query} <% content
+      AND word_similarity(${query}, content) >= ${WORD_SIMILARITY}
     ORDER BY word_similarity(${query}, content) DESC
     LIMIT ${CANDIDATES}`;
 
@@ -129,7 +159,7 @@ export async function searchKnowledge(
     ),
     ...fused.filter((hit) => !isNamed(hit)),
   ].slice(0, RESULTS);
-  return readHits(workspaceId, top, scope);
+  return { hits: await readHits(workspaceId, top, scope), confident };
 }
 
 // The issues a query names by key, such as MKT-42, within the projects of the scope.

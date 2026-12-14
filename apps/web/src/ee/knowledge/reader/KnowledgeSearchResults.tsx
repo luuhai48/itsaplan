@@ -4,7 +4,6 @@ import { SquareDot } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import DocumentsRailIcon from '@/features/documents/components/DocumentsRailIcon';
 import DocumentsRailLink from '@/features/documents/components/rail/DocumentsRailLink';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { knowledgePath } from '../knowledgePaths';
 import { useKnowledgeSearch } from '../useKnowledgePages';
 
@@ -18,16 +17,16 @@ export default function KnowledgeSearchResults({
   activeId: number | null;
 }) {
   const t = useTranslations('zuna.knowledge');
-  const term = useDebouncedValue(query, 250);
-  const { data, isFetching } = useKnowledgeSearch(workspaceId, term);
+  const { data, isFetching } = useKnowledgeSearch(workspaceId, query);
+  const hits = data?.hits;
 
-  if (!data) return null;
-  if (data.length === 0 && !isFetching) {
+  if (!hits) return null;
+  if (hits.length === 0 && !isFetching) {
     return <p className="py-4 ps-6.5 text-[13px] text-muted-foreground">{t('noResults')}</p>;
   }
   return (
     <div className="flex flex-col">
-      {data.map((hit) =>
+      {hits.map((hit) =>
         hit.kind === 'page' ? (
           <DocumentsRailLink
             key={`page-${hit.id}`}

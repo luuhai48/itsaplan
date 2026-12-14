@@ -43,7 +43,7 @@ const hits: KnowledgeSearchHit[] = [
 describe('KnowledgeSearchResults', () => {
   it('links a page to the reader and an issue to the issue, with its key', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
-    client.setQueryData(['knowledge', 2, 'search', 'acme'], hits);
+    client.setQueryData(['knowledge', 2, 'search', 'acme'], { hits, confident: false });
     const { default: KnowledgeSearchResults } = await import('./KnowledgeSearchResults');
     await act(async () => {
       root.render(

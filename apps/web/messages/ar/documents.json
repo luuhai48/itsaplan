@@ -279,10 +279,12 @@
       "private": "المالك فقط"
     },
     "whoCanOpen": "من يمكنه فتحها",
+    "samePageAbove": "مثل الصفحة الأعلى",
     "everyoneIn": "كل من في {project}",
     "specificPeople": "أشخاص محددون",
     "onlyYou": "أنت فقط",
     "onlyPerson": "{name} فقط",
+    "moreOpen": "مفتوحة لأشخاص أكثر من الصفحة الأعلى.",
     "addPeople": "إضافة أشخاص",
     "searchPeople": "إضافة أشخاص…",
     "roleCannotOpen": "دوره لا يسمح بفتح المستندات",

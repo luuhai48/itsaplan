@@ -23,6 +23,28 @@ export function documentMatchesFilters(
   return age >= 0 && age <= RANGE_DAYS[range] * DAY_MS;
 }
 
+// Splits the list into the Pages and Private trees. A page goes with the top of its branch in the
+// list, so a subtree never splits: a public subpage of a private page shows under it in Private.
+export function documentTrees(documents: ProjectDocumentSummary[]): {
+  pages: ProjectDocumentSummary[];
+  private: ProjectDocumentSummary[];
+} {
+  const byId = new Map(documents.map((document) => [document.id, document]));
+  const top = (document: ProjectDocumentSummary) => {
+    let current = document;
+    const seen = new Set<number>();
+    while (current.parentId !== null && byId.has(current.parentId) && !seen.has(current.id)) {
+      seen.add(current.id);
+      current = byId.get(current.parentId)!;
+    }
+    return current;
+  };
+  return {
+    pages: documents.filter((document) => !top(document).isPrivate),
+    private: documents.filter((document) => top(document).isPrivate),
+  };
+}
+
 // A page whose parent is not in the list shows at the top level. A drop in such a list would
 // place the page among the wrong siblings, so the list also says whether every parent is in it.
 export function documentGroup(documents: ProjectDocumentSummary[]): {

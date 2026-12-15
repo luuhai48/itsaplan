@@ -7,7 +7,7 @@ import {
   projectDocumentIssue,
 } from '@repo/db';
 import { and, asc, eq } from 'drizzle-orm';
-import { documentVisibleTo } from './access';
+import { documentIsPrivate, documentVisibleTo } from './access';
 import { HttpError } from '#shared/lib';
 import { issueSources } from '#modules/issues/sources';
 
@@ -67,7 +67,7 @@ async function visibleDocument(
       id: projectDocument.id,
       title: projectDocument.title,
       icon: projectDocument.icon,
-      isPrivate: projectDocument.isPrivate,
+      isPrivate: documentIsPrivate(),
       archivedAt: projectDocument.archivedAt,
     })
     .from(projectDocument)
@@ -130,7 +130,7 @@ export async function listIssueDocumentLinks(
       documentId: projectDocument.id,
       title: projectDocument.title,
       icon: projectDocument.icon,
-      isPrivate: projectDocument.isPrivate,
+      isPrivate: documentIsPrivate(),
       archivedAt: projectDocument.archivedAt,
       createdAt: projectDocumentIssue.createdAt,
     })
@@ -265,7 +265,7 @@ export async function listInitiativeDocumentLinks(
       documentId: projectDocument.id,
       title: projectDocument.title,
       icon: projectDocument.icon,
-      isPrivate: projectDocument.isPrivate,
+      isPrivate: documentIsPrivate(),
       archivedAt: projectDocument.archivedAt,
       createdAt: projectDocumentInitiative.createdAt,
     })

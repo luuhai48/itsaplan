@@ -1,4 +1,4 @@
-import { Building2, LockKeyhole, Users, type LucideIcon } from 'lucide-react';
+import { Building2, CornerLeftUp, LockKeyhole, Users, type LucideIcon } from 'lucide-react';
 import type { DocumentVisibility, ProjectDocumentSummary } from '@/lib/api/endpoints/documents';
 
 // In Docs a globe means a public link, so a page the whole project opens shows a building.
@@ -6,6 +6,14 @@ export const DOCUMENT_ACCESS_ICON: Record<DocumentVisibility, LucideIcon> = {
   public: Building2,
   private: LockKeyhole,
   restricted: Users,
+};
+
+// `inherit` follows the page above.
+export type DocumentAccessMode = DocumentVisibility | 'inherit';
+
+export const DOCUMENT_ACCESS_MODE_ICON: Record<DocumentAccessMode, LucideIcon> = {
+  ...DOCUMENT_ACCESS_ICON,
+  inherit: CornerLeftUp,
 };
 
 // The nearest ancestor (`ancestors` is root first) whose public link opens its subpages and

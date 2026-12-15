@@ -58,6 +58,8 @@ const projectDocument: ProjectDocument = {
   fullWidth: false,
   isPrivate: false,
   visibility: 'public',
+  accessInherit: true,
+  accessSourceId: null,
   memberIds: [],
   isLocked: false,
   isPinned: false,

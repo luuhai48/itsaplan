@@ -10,7 +10,12 @@ import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/hooks/usePermissions';
 import { documentPath } from '@/utils/paths';
 import { useDocumentsRailView } from '../../hooks/useDocumentsRailView';
-import { compareDocuments, documentGroup, documentMatchesFilters } from '../../utils/documentList';
+import {
+  compareDocuments,
+  documentGroup,
+  documentMatchesFilters,
+  documentTrees,
+} from '../../utils/documentList';
 import DocumentTree from './DocumentTree';
 import DocumentsRailEmpty from './DocumentsRailEmpty';
 import DocumentsRailGroup from './DocumentsRailGroup';
@@ -18,7 +23,7 @@ import DocumentsRailIcon from '../DocumentsRailIcon';
 import DocumentsRailLink from './DocumentsRailLink';
 
 // Favorites, then the project's pages and the private ones as two trees. Pages that only some
-// people can open count as private, as in Move to, so a drag never crosses the two.
+// people can open count as private. A tree goes where its top page goes.
 export default function DocumentsRailPages({
   projectKey,
   documents,
@@ -65,8 +70,9 @@ export default function DocumentsRailPages({
     .filter((document) => document.isFavorite)
     .sort((a, b) => compareDocuments(a, b, view.sort, view.direction));
   const reorder = can('documents', 'edit') && view.sort === 'position' && view.filterCount === 0;
+  const trees = documentTrees(shown);
   const tree = (label: string, isPrivate: boolean) => {
-    const group = documentGroup(shown.filter((document) => document.isPrivate === isPrivate));
+    const group = documentGroup(isPrivate ? trees.private : trees.pages);
     if (group.documents.length === 0 && isPrivate && view.filterCount > 0) return null;
     return (
       <DocumentsRailGroup
@@ -91,7 +97,7 @@ export default function DocumentsRailPages({
             sortBy={view.sort}
             sortDirection={view.direction}
             reorderEnabled={reorder && group.reorderSafe}
-            onCreate={(parentId, isPrivate) => onCreate({ parentId, isPrivate })}
+            onCreate={(parentId) => onCreate({ parentId })}
           />
         )}
       </DocumentsRailGroup>

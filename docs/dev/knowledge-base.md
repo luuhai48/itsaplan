@@ -231,7 +231,7 @@ agents work, and `kb_search` falls back to a title and content match on KB pages
    - the KB pages while they read the KB, except in the command palette;
    - the projects whose issues they may read;
    - in the command palette, the Docs pages of the projects with Docs on where they hold
-     `documents` read: public pages, and private pages they own or that are shared with them.
+     `documents` read: the pages they may open, see [Docs pages](access-model.md#docs-pages).
 
    For an agent: the KB, and the run's project for issues while the person the run is bound by
    reads its issues, and for public Docs pages while that person holds `documents` read there and

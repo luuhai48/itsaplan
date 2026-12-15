@@ -70,7 +70,7 @@ export default function DocumentEditor({
   // Where an archived page leaves to. Left out where the page around the document has its
   // own way back.
   onBack?: () => void;
-  onCreate: (parentId: number | null, isPrivate: boolean) => void;
+  onCreate: (parentId: number | null) => void;
   onDuplicate: (title: string, version: number) => Promise<void>;
   onDelete: (version: number) => Promise<void>;
   onReload: () => Promise<ProjectDocument | null>;
@@ -190,7 +190,7 @@ export default function DocumentEditor({
             canManageLifecycle,
             busy,
             onStickyToolbarChange: setStickyToolbar,
-            onCreateChild: () => onCreate(document.id, document.isPrivate),
+            onCreateChild: () => onCreate(document.id),
             onDuplicate: actions.duplicate,
             onMove: actions.moveTo,
             onLockChange: actions.setLocked,
@@ -258,9 +258,7 @@ export default function DocumentEditor({
             <DocumentSubpages
               projectKey={projectKey}
               pages={documentChildren(document.id, documents)}
-              onCreate={
-                canCreate && !archived ? () => onCreate(document.id, document.isPrivate) : undefined
-              }
+              onCreate={canCreate && !archived ? () => onCreate(document.id) : undefined}
             />
           }
           onComment={() => {

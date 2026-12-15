@@ -279,10 +279,12 @@
       "private": "Solo il proprietario"
     },
     "whoCanOpen": "Chi può aprirla",
+    "samePageAbove": "Come la pagina superiore",
     "everyoneIn": "Tutti in {project}",
     "specificPeople": "Persone specifiche",
     "onlyYou": "Solo tu",
     "onlyPerson": "Solo {name}",
+    "moreOpen": "Aperta a più persone della pagina superiore.",
     "addPeople": "Aggiungi persone",
     "searchPeople": "Aggiungi persone…",
     "roleCannotOpen": "Il suo ruolo non può aprire Docs",

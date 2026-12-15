@@ -1625,6 +1625,13 @@
       "when": 1797241456070,
       "tag": "0231_knowledge_docs",
       "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1797320586917,
+      "tag": "0232_docs_inherited_access",
+      "breakpoints": true
     }
   ]
 }

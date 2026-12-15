@@ -279,10 +279,12 @@
       "private": "소유자만"
     },
     "whoCanOpen": "열 수 있는 사람",
+    "samePageAbove": "상위 페이지와 같음",
     "everyoneIn": "{project}의 모든 사용자",
     "specificPeople": "특정 사용자",
     "onlyYou": "나만",
     "onlyPerson": "{name}만",
+    "moreOpen": "상위 페이지보다 더 많은 사람이 열 수 있습니다.",
     "addPeople": "사용자 추가",
     "searchPeople": "사용자 추가…",
     "roleCannotOpen": "이 사용자의 역할로는 Docs를 열 수 없습니다",

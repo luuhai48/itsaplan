@@ -21,6 +21,7 @@ import {
   isNull,
   or,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import {
   TEXT_ALIGNMENTS,
@@ -34,7 +35,7 @@ import {
 } from '@repo/editor';
 import { HttpError, iso, likePattern, shareLive, withoutNul } from '#shared/lib';
 import { documentMentionHandles, fanOutTextMentions } from './mentions';
-import { documentVisibleTo, sharedMemberIds } from './access';
+import { accessSources, documentVisibleTo, sharedMemberIds } from './access';
 import { queryWords, typoMatch } from '#shared/search';
 import {
   assertAttachmentStorageCapacity,
@@ -90,8 +91,13 @@ export interface DocumentSummaryRow {
   icon: string | null;
   metadata: Record<string, unknown>;
   fullWidth: boolean;
+  // The access that applies, its own or inherited.
   isPrivate: boolean;
   visibility: DocumentVisibility;
+  // The page follows the page above it; false when its access is its own.
+  accessInherit: boolean;
+  // The page above it that its access comes from; null when the access is its own or public.
+  accessSourceId: number | null;
   isLocked: boolean;
   isPinned: boolean;
   pinPosition: number | null;
@@ -107,7 +113,7 @@ export interface DocumentSummaryRow {
 }
 
 export interface DocumentRow extends DocumentSummaryRow {
-  // The members a private page is shared with, its owner left out.
+  // The members the page itself is shared with while private, its owner left out.
   memberIds: string[];
   content: string;
   contentJson: Record<string, unknown> | null;
@@ -166,19 +172,35 @@ function visibilityOf(isPrivate: boolean, hasMembers: boolean): DocumentVisibili
   return hasMembers ? 'restricted' : 'private';
 }
 
+// The access that applies to a page: from its access source (accessSources), and whether that
+// source is shared with members.
+interface ResolvedAccess {
+  sourceId: number | null;
+  isPrivate: boolean;
+  hasMembers: boolean;
+}
+
 function mapDocument(
   row: typeof projectDocument.$inferSelect,
+  access: ResolvedAccess,
   isFavorite = false,
   memberIds: string[] = [],
 ): DocumentRow {
-  const { archivedByAncestorId: _archivedByAncestorId, ...publicRow } = row;
+  const {
+    archivedByAncestorId: _archivedByAncestorId,
+    accessInherit: _accessInherit,
+    ...publicRow
+  } = row;
   const shared = row.shareToken !== null && shareLive(row.shareExpiresAt);
   // A pin is kept while its page is private or archived, and shows again in its place once the
   // page is public and active.
-  const isPinned = row.isPinned && !row.isPrivate && row.archivedAt === null;
+  const isPinned = row.isPinned && !access.isPrivate && row.archivedAt === null;
   return {
     ...publicRow,
-    visibility: visibilityOf(row.isPrivate, memberIds.length > 0),
+    isPrivate: access.isPrivate,
+    visibility: visibilityOf(access.isPrivate, access.hasMembers),
+    accessInherit: row.accessInherit && !row.isPrivate,
+    accessSourceId: access.sourceId === row.id ? null : access.sourceId,
     memberIds,
     isPinned,
     pinPosition: isPinned ? row.pinPosition : null,
@@ -195,8 +217,8 @@ function mapDocument(
 
 function summaryOf(
   row: typeof projectDocument.$inferSelect,
+  access: ResolvedAccess,
   isFavorite = false,
-  hasMembers = false,
 ): DocumentSummaryRow {
   const {
     content: _content,
@@ -207,8 +229,64 @@ function summaryOf(
     shareIncludeChildren: _shareIncludeChildren,
     shareIncludeIssues: _shareIncludeIssues,
     ...summary
-  } = mapDocument(row, isFavorite);
-  return { ...summary, visibility: visibilityOf(row.isPrivate, hasMembers) };
+  } = mapDocument(row, access, isFavorite);
+  return summary;
+}
+
+// The resolved access of each page, read in two queries for any number of pages. With a
+// person, also whether they may open it, the rule of documentVisibleTo.
+async function resolveAccess(
+  executor: Executor,
+  pages: { id: number; ownerUserId: string | null }[],
+  userId?: string,
+): Promise<Map<number, ResolvedAccess & { opens: boolean }>> {
+  const sources = await accessSources(
+    executor,
+    pages.map((page) => page.id),
+  );
+  const privateSources = [
+    ...new Set([...sources.values()].flatMap((s) => (s?.isPrivate ? [s.id] : []))),
+  ];
+  const members =
+    privateSources.length === 0
+      ? []
+      : await executor
+          .select({
+            documentId: projectDocumentMember.documentId,
+            userId: projectDocumentMember.userId,
+          })
+          .from(projectDocumentMember)
+          .where(inArray(projectDocumentMember.documentId, privateSources));
+  const sourceOwners =
+    userId === undefined || privateSources.length === 0
+      ? []
+      : await executor
+          .select({ id: projectDocument.id, ownerUserId: projectDocument.ownerUserId })
+          .from(projectDocument)
+          .where(inArray(projectDocument.id, privateSources));
+  const withMembers = new Set(members.map((row) => row.documentId));
+  const openedBy = new Set([
+    ...members.filter((row) => row.userId === userId).map((row) => row.documentId),
+    ...sourceOwners.filter((row) => row.ownerUserId === userId).map((row) => row.id),
+  ]);
+  return new Map(
+    pages.map((page) => {
+      const source = sources.get(page.id) ?? null;
+      const isPrivate = source?.isPrivate ?? false;
+      return [
+        page.id,
+        {
+          sourceId: source?.id ?? null,
+          isPrivate,
+          hasMembers: source !== null && withMembers.has(source.id),
+          opens:
+            !isPrivate ||
+            page.ownerUserId === userId ||
+            (source !== null && openedBy.has(source.id)),
+        },
+      ];
+    }),
+  );
 }
 
 function mapRevision(row: typeof projectDocumentRevision.$inferSelect): DocumentRevisionRow {
@@ -348,9 +426,8 @@ export async function listDocuments(
   options: { q?: string; archived?: boolean } = {},
 ): Promise<DocumentSummaryRow[]> {
   const term = withoutNul(options.q?.trim());
-  const conditions = [
+  const conditions: (SQL | undefined)[] = [
     eq(projectDocument.projectId, projectId),
-    documentVisibleTo(userId),
     options.archived ? isNotNull(projectDocument.archivedAt) : isNull(projectDocument.archivedAt),
   ];
   if (term) {
@@ -374,7 +451,8 @@ export async function listDocuments(
     contentJson: _contentJson,
     ...columns
   } = getTableColumns(projectDocument);
-  const rows = await db
+  // Access is resolved once for the whole list, below: a per-row check walks the tree per page.
+  const candidates = await db
     .select(columns)
     .from(projectDocument)
     .where(and(...conditions))
@@ -384,22 +462,19 @@ export async function listDocuments(
       asc(projectDocument.position),
       asc(projectDocument.id),
     );
+  const access = await resolveAccess(db, candidates, userId);
+  const rows = candidates.filter((row) => access.get(row.id)!.opens);
   const visibleIds = new Set(rows.map((row) => row.id));
-  const ids = rows.map((row) => row.id);
-  const favorites = await favoriteDocumentIds(db, userId, ids);
-  const shared =
-    ids.length === 0
-      ? []
-      : await db
-          .selectDistinct({ documentId: projectDocumentMember.documentId })
-          .from(projectDocumentMember)
-          .where(inArray(projectDocumentMember.documentId, ids));
-  const withMembers = new Set(shared.map((row) => row.documentId));
+  const favorites = await favoriteDocumentIds(
+    db,
+    userId,
+    rows.map((row) => row.id),
+  );
   return rows.map((row) => ({
     ...summaryOf(
       { ...row, content: '', contentJson: null },
+      access.get(row.id)!,
       favorites.has(row.id),
-      withMembers.has(row.id),
     ),
     parentId: row.parentId !== null && visibleIds.has(row.parentId) ? row.parentId : null,
   }));
@@ -573,7 +648,8 @@ async function mapDocumentForUser(
   const favorites = await favoriteDocumentIds(executor, userId, [row.id]);
   const parentId = await visibleDocumentParentId(executor, row.projectId, row.parentId, userId);
   const memberIds = row.isPrivate ? await memberIdsOf(executor, row.id) : [];
-  return mapDocument({ ...row, parentId }, favorites.has(row.id), memberIds);
+  const access = (await resolveAccess(executor, [row])).get(row.id)!;
+  return mapDocument({ ...row, parentId }, access, favorites.has(row.id), memberIds);
 }
 
 async function visibleDocumentParentId(
@@ -732,25 +808,6 @@ async function planDocumentMove(
   };
 }
 
-// Who a private subpage starts shared with: everyone who sees its private parent,
-// the subpage's own owner left out.
-async function parentAudience(
-  executor: Executor,
-  projectId: number,
-  parentId: number,
-  ownerUserId: string,
-): Promise<string[]> {
-  const [parent] = await executor
-    .select({ isPrivate: projectDocument.isPrivate, ownerUserId: projectDocument.ownerUserId })
-    .from(projectDocument)
-    .where(eq(projectDocument.id, parentId));
-  if (!parent?.isPrivate) return [];
-  const audience = [parent.ownerUserId, ...(await memberIdsOf(executor, parentId))].filter(
-    (userId): userId is string => userId !== null,
-  );
-  return sharedMemberIds(projectId, ownerUserId, audience, audience);
-}
-
 export async function createDocument(input: {
   projectId: number;
   userId: string;
@@ -790,13 +847,6 @@ export async function createDocument(input: {
         updatedByUserId: input.userId,
       })
       .returning();
-    if (row.isPrivate && parentId !== null) {
-      await replaceMembers(
-        tx,
-        row.id,
-        await parentAudience(tx, input.projectId, parentId, input.userId),
-      );
-    }
     return mapDocumentForUser(tx, row, input.userId);
   });
   await fanOutTextMentions({
@@ -1162,6 +1212,10 @@ export async function updateDocument(
     if (input.parentId !== undefined) {
       await assertValidParent(tx, projectId, documentId, input.parentId, userId);
     }
+    const sourceBefore =
+      input.parentId !== undefined && input.parentId !== current.parentId
+        ? (await accessSources(tx, [documentId])).get(documentId)
+        : undefined;
     const movePlan = anchoredMove
       ? await planDocumentMove(
           tx,
@@ -1201,6 +1255,15 @@ export async function updateDocument(
       .returning();
     if (!row) {
       throw new HttpError(409, 'This document changed elsewhere. Reload it before continuing.');
+    }
+    if (sourceBefore?.isPrivate && sourceBefore.id !== documentId) {
+      await assertMayLeaveAccessSource(
+        tx,
+        documentId,
+        current.ownerUserId,
+        sourceBefore.id,
+        userId,
+      );
     }
     if (input.content !== undefined || input.contentJson !== undefined) {
       await tx
@@ -1251,6 +1314,31 @@ export async function updateDocument(
   return document;
 }
 
+// A page that follows a private page above it leaves that page's audience when a move takes it
+// elsewhere. Only the page's owner or the private page's owner may do that.
+async function assertMayLeaveAccessSource(
+  executor: Executor,
+  documentId: number,
+  pageOwnerId: string | null,
+  sourceId: number,
+  userId: string,
+): Promise<void> {
+  if ((await accessSources(executor, [documentId])).get(documentId)?.id === sourceId) return;
+  if (pageOwnerId === userId) return;
+  const [source] = await executor
+    .select({ ownerUserId: projectDocument.ownerUserId })
+    .from(projectDocument)
+    .where(eq(projectDocument.id, sourceId));
+  if (source?.ownerUserId === userId) return;
+  throw new HttpError(403, 'Only the page owner can move it out of the private page it follows.');
+}
+
+// The page's resolved access is private, its own or inherited.
+async function isPrivatePage(executor: Executor, documentId: number): Promise<boolean> {
+  const source = (await accessSources(executor, [documentId])).get(documentId);
+  return source?.isPrivate ?? false;
+}
+
 async function ownedDocument(
   executor: Executor,
   projectId: number,
@@ -1260,7 +1348,10 @@ async function ownedDocument(
 ) {
   const current = await selectDocument(executor, projectId, documentId, userId);
   if (!current) return null;
-  if (current.ownerUserId !== userId && !(isProjectOwner && !current.isPrivate)) {
+  if (
+    current.ownerUserId !== userId &&
+    !(isProjectOwner && !(await isPrivatePage(executor, documentId)))
+  ) {
     throw new HttpError(403, 'Only the document owner can change this setting.');
   }
   return current;
@@ -1275,6 +1366,8 @@ export async function setDocumentAccess(
   // Replaces who a private page is shared with; left out, the list stays. A public
   // page has none.
   memberIds?: string[],
+  // For a page that is not private: follow the page above it.
+  inherit = !isPrivate,
 ): Promise<DocumentRow | null> {
   return db.transaction(async (tx) => {
     // Lock the owner before the page can become private. Account deletion then
@@ -1294,13 +1387,15 @@ export async function setDocumentAccess(
     const sameMembers =
       members === undefined ||
       (members.length === shared.length && members.every((id) => shared.includes(id)));
-    if (current.isPrivate === isPrivate && sameMembers) {
+    const accessInherit = !isPrivate && inherit;
+    if (current.isPrivate === isPrivate && current.accessInherit === accessInherit && sameMembers) {
       return mapDocumentForUser(tx, current, userId);
     }
     const [row] = await tx
       .update(projectDocument)
       .set({
         isPrivate,
+        accessInherit,
         ...(isPrivate ? revokedDocumentShare : {}),
         updatedByUserId: userId,
         updatedAt: sql`now()`,
@@ -1410,6 +1505,8 @@ async function documentSubtreeIds(
     .where(
       and(
         eq(projectDocument.projectId, projectId),
+        // A page the caller cannot open stays where it is.
+        documentVisibleTo(userId),
         // A page shared with the caller is not theirs to archive along with its parent.
         or(eq(projectDocument.isPrivate, false), eq(projectDocument.ownerUserId, userId)),
       ),
@@ -1594,6 +1691,9 @@ export async function duplicateDocument(input: {
       if (input.parentId !== undefined) {
         await assertValidParent(tx, input.projectId, null, parentId, input.userId);
       }
+      // A copy placed away from the private page its source follows stays private on its own.
+      const ownPrivate =
+        !source.isPrivate && parentId !== source.parentId && (await isPrivatePage(tx, source.id));
       const [row] = await tx
         .insert(projectDocument)
         .values({
@@ -1605,7 +1705,8 @@ export async function duplicateDocument(input: {
           icon: source.icon,
           metadata: source.metadata,
           fullWidth: source.fullWidth,
-          isPrivate: source.isPrivate,
+          isPrivate: source.isPrivate || ownPrivate,
+          accessInherit: source.accessInherit && !ownPrivate,
           position: await nextPosition(tx, input.projectId, parentId),
           ownerUserId: input.userId,
           createdByUserId: input.userId,
@@ -1726,7 +1827,9 @@ export async function setDocumentPinned(
       return { isPinned };
     }
     assertActive(current);
-    if (current.isPrivate) throw new HttpError(400, 'A private document cannot be pinned.');
+    if (await isPrivatePage(tx, documentId)) {
+      throw new HttpError(400, 'A private document cannot be pinned.');
+    }
     if (placed) {
       // A move is for a page that is still pinned. One unpinned since the mover read the list
       // stays unpinned: the move must not pin it again for everyone.
@@ -1763,15 +1866,20 @@ async function placePinnedDocument(
         id: projectDocument.id,
         // Set on every pinned page: project_document_pin_position_check.
         position: sql<number>`${projectDocument.pinPosition}`,
-        isPrivate: projectDocument.isPrivate,
         archivedAt: projectDocument.archivedAt,
       })
       .from(projectDocument)
       .where(and(eq(projectDocument.projectId, projectId), eq(projectDocument.isPinned, true)))
       .orderBy(asc(projectDocument.pinPosition), asc(projectDocument.id))
   ).filter((page) => page.id !== documentId);
+  const sources = await accessSources(
+    executor,
+    pinned.map((page) => page.id),
+  );
   const shownIndex = (id: number | undefined) =>
-    pinned.findIndex((page) => page.id === id && !page.isPrivate && page.archivedAt === null);
+    pinned.findIndex(
+      (page) => page.id === id && !sources.get(page.id)?.isPrivate && page.archivedAt === null,
+    );
   const afterIndex = shownIndex(afterId);
   const beforeIndex = shownIndex(beforeId);
   if (

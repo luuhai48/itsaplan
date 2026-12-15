@@ -34,7 +34,7 @@ export default function DocumentBreadcrumbs({
   documents: ProjectDocumentSummary[];
   canCreate: boolean;
   loading?: boolean;
-  onCreate: (parentId: number | null, isPrivate: boolean) => void;
+  onCreate: (parentId: number | null) => void;
 }) {
   const t = useTranslations('documents');
   const archived = document?.archivedAt != null;
@@ -77,7 +77,7 @@ export default function DocumentBreadcrumbs({
             )}
             activeIds={activeIds}
             createLabel={t('newDocument')}
-            onCreate={canCreate ? () => onCreate(null, false) : undefined}
+            onCreate={canCreate ? () => onCreate(null) : undefined}
           />
         </span>
       )}
@@ -103,7 +103,7 @@ export default function DocumentBreadcrumbs({
                     createLabel={t('addSubpage')}
                     onCreate={
                       canCreate && ancestor.archivedAt === null
-                        ? () => onCreate(ancestor.id, ancestor.isPrivate)
+                        ? () => onCreate(ancestor.id)
                         : undefined
                     }
                   />

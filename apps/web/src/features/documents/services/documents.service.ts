@@ -231,12 +231,14 @@ export function useSetDocumentAccess(projectKey: string | null) {
       version,
       isPrivate,
       memberIds,
+      inherit,
     }: {
       documentId: number;
       version: number;
       isPrivate: boolean;
       memberIds?: string[];
-    }) => setDocumentAccess(projectKey!, documentId, { version, isPrivate, memberIds }),
+      inherit?: boolean;
+    }) => setDocumentAccess(projectKey!, documentId, { version, isPrivate, memberIds, inherit }),
   );
 }
 

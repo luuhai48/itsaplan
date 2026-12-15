@@ -146,8 +146,8 @@ export interface DocumentMoveParent {
   ancestors: ProjectDocumentSummary[];
 }
 
-// The pages a page can move under, in tree order: active pages with the same
-// access, without the page itself, its subpages and its current parent. A page
+// The pages a page can move under, in tree order: active pages, without the page
+// itself, its subpages and its current parent. A page
 // whose parent is not in the list counts as a top-level page, as in the page tree.
 export function documentMoveParents(
   source: ProjectDocumentSummary,
@@ -167,11 +167,7 @@ export function documentMoveParents(
   const visit = (parentId: number | null, ancestors: ProjectDocumentSummary[]) => {
     for (const page of (byParent.get(parentId) ?? []).sort(comparePosition)) {
       if (page.id === source.id) continue;
-      if (
-        page.archivedAt === null &&
-        page.isPrivate === source.isPrivate &&
-        page.id !== source.parentId
-      ) {
+      if (page.archivedAt === null && page.id !== source.parentId) {
         parents.push({ page, ancestors });
       }
       visit(page.id, [...ancestors, page]);

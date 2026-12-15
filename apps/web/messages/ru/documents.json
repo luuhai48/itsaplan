@@ -279,10 +279,12 @@
       "private": "Только владелец"
     },
     "whoCanOpen": "Кто может открыть",
+    "samePageAbove": "Как у страницы выше",
     "everyoneIn": "Все в {project}",
     "specificPeople": "Выбранные люди",
     "onlyYou": "Только вы",
     "onlyPerson": "Только {name}",
+    "moreOpen": "Открыта большему числу людей, чем страница выше.",
     "addPeople": "Добавить людей",
     "searchPeople": "Добавить людей…",
     "roleCannotOpen": "Его роль не может открывать Docs",

@@ -85,9 +85,9 @@ export function useDocumentEditorActions({
   return {
     pending,
     favoritePending: setDocumentFavorite.isPending,
-    setAccess: (isPrivate: boolean, memberIds?: string[]) => {
+    setAccess: (isPrivate: boolean, memberIds?: string[], inherit?: boolean) => {
       void runVersioned((version) =>
-        setDocumentAccess.mutateAsync({ documentId, version, isPrivate, memberIds }),
+        setDocumentAccess.mutateAsync({ documentId, version, isPrivate, memberIds, inherit }),
       );
     },
     setLocked: (locked: boolean) => {

@@ -2595,6 +2595,9 @@ export const projectDocument = pgTable(
     metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
     fullWidth: boolean('full_width').notNull().default(false),
     isPrivate: boolean('is_private').notNull().default(false),
+    // A page that is not private either follows the nearest page above it whose access is its
+    // own (true) or is open to the project (false). docs/dev/access-model.md, "Docs pages".
+    accessInherit: boolean('access_inherit').notNull().default(true),
     isLocked: boolean('is_locked').notNull().default(false),
     // Shown on the Docs home to everyone in the project, while the page is public and active.
     isPinned: boolean('is_pinned').notNull().default(false),

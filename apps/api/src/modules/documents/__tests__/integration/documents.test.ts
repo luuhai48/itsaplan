@@ -4,6 +4,7 @@ import { signUpTestUser } from '#tests/helpers/auth';
 import { resetDb } from '#tests/helpers/db';
 import { createAgent } from '#tests/helpers/agents';
 import { createRole } from '#tests/helpers/roles';
+import { deleteAccount } from '#shared/account-deletion';
 
 type Client = ReturnType<typeof authedApi>;
 
@@ -1840,37 +1841,179 @@ describe('documents', () => {
     });
   });
 
-  it('starts a private subpage with the people who see its private parent', async () => {
+  it('applies the access of a private page to its subpages at every depth', async () => {
     const owner = await setupOwnerProject();
     const guest = await addMember(owner.api);
-    const second = await addMember(owner.api);
-    const parent = (await documents(owner.api).post({ title: 'Team notes', isPrivate: true }))
+    const outsider = await addMember(owner.api);
+    const parent = (await documents(owner.api).post({ title: 'Team notes' })).data!;
+    const child = (await documents(owner.api).post({ title: 'Meeting', parentId: parent.id }))
+      .data!;
+    const grandchild = (await documents(guest.api).post({ title: 'Minutes', parentId: child.id }))
+      .data!;
+    expect(grandchild).toMatchObject({
+      isPrivate: false,
+      accessInherit: true,
+      accessSourceId: null,
+    });
+    expect((await documents(outsider.api)({ documentId: grandchild.id }).get()).status).toBe(200);
+
+    await documents(owner.api)({ documentId: parent.id }).access.post({
+      version: parent.version,
+      isPrivate: true,
+      memberIds: [guest.userId],
+    });
+
+    for (const id of [child.id, grandchild.id]) {
+      expect((await documents(outsider.api)({ documentId: id }).get()).status).toBe(404);
+      expect((await documents(guest.api)({ documentId: id }).get()).data).toMatchObject({
+        isPrivate: true,
+        visibility: 'restricted',
+        accessInherit: true,
+        accessSourceId: parent.id,
+      });
+    }
+    const listed = (await documents(outsider.api).get({ query: {} })).data!;
+    expect(listed.map((item) => item.id)).not.toContain(child.id);
+
+    const own = await documents(guest.api).post({ title: 'Mine', parentId: child.id });
+    expect(own.data).toMatchObject({ isPrivate: true, accessSourceId: parent.id, memberIds: [] });
+    expect((await documents(owner.api)({ documentId: own.data!.id }).get()).status).toBe(200);
+  });
+
+  it('gives a subpage access of its own under a private or a public page', async () => {
+    const owner = await setupOwnerProject();
+    const outsider = await addMember(owner.api);
+    const parent = (await documents(owner.api).post({ title: 'Plans', isPrivate: true })).data!;
+    const child = (await documents(owner.api).post({ title: 'Roadmap', parentId: parent.id }))
+      .data!;
+    expect((await documents(outsider.api)({ documentId: child.id }).get()).status).toBe(404);
+
+    const opened = await documents(owner.api)({ documentId: child.id }).access.post({
+      version: child.version,
+      isPrivate: false,
+      inherit: false,
+    });
+    expect(opened.data).toMatchObject({
+      isPrivate: false,
+      accessInherit: false,
+      accessSourceId: null,
+    });
+    expect((await documents(outsider.api)({ documentId: child.id }).get()).status).toBe(200);
+
+    const followed = await documents(owner.api)({ documentId: child.id }).access.post({
+      version: opened.data!.version,
+      isPrivate: false,
+    });
+    expect(followed.data).toMatchObject({ isPrivate: true, accessInherit: true });
+    expect((await documents(outsider.api)({ documentId: child.id }).get()).status).toBe(404);
+
+    const open = (await documents(owner.api).post({ title: 'Open' })).data!;
+    const secret = (
+      await documents(owner.api).post({ title: 'Secret', parentId: open.id, isPrivate: true })
+    ).data!;
+    expect(secret).toMatchObject({ isPrivate: true, accessInherit: false });
+    expect((await documents(outsider.api)({ documentId: secret.id }).get()).status).toBe(404);
+    expect((await documents(outsider.api)({ documentId: open.id }).get()).status).toBe(200);
+
+    const refused = await documents(owner.api)({ documentId: secret.id }).access.post({
+      version: secret.version,
+      isPrivate: true,
+      inherit: true,
+    });
+    expect(refused.status).toBe(400);
+  });
+
+  it('lets the owner of a subpage open it under a private page they cannot open', async () => {
+    const owner = await setupOwnerProject();
+    const writer = await addMember(owner.api);
+    const parent = (await documents(owner.api).post({ title: 'Handbook' })).data!;
+    const page = (await documents(writer.api).post({ title: 'My part', parentId: parent.id }))
       .data!;
     await documents(owner.api)({ documentId: parent.id }).access.post({
       version: parent.version,
       isPrivate: true,
-      memberIds: [guest.userId, second.userId],
     });
 
-    const child = await documents(guest.api).post({
-      title: 'Meeting',
-      parentId: parent.id,
+    expect((await documents(writer.api)({ documentId: parent.id }).get()).status).toBe(404);
+    expect((await documents(writer.api)({ documentId: page.id }).get()).data).toMatchObject({
+      id: page.id,
       isPrivate: true,
     });
-    expect(child.status).toBe(201);
-    expect(child.data).toMatchObject({ ownerUserId: guest.userId, visibility: 'restricted' });
-    expect([...child.data!.memberIds].sort()).toEqual([owner.userId, second.userId].sort());
-    expect((await documents(owner.api)({ documentId: child.data!.id }).get()).data).toMatchObject({
-      parentId: parent.id,
-    });
+  });
 
-    const ownParent = (await documents(owner.api).post({ title: 'Drafts', isPrivate: true })).data!;
-    const ownChild = await documents(owner.api).post({
-      title: 'Mine',
-      parentId: ownParent.id,
+  it('keeps the audience of a subpage whose private parent goes with its owner', async () => {
+    const owner = await setupOwnerProject();
+    const leaver = await addMember(owner.api);
+    const reader = await addMember(owner.api);
+    const outsider = await addMember(owner.api);
+    const parent = (await documents(leaver.api).post({ title: 'Notes', isPrivate: true })).data!;
+    await documents(leaver.api)({ documentId: parent.id }).access.post({
+      version: parent.version,
       isPrivate: true,
+      memberIds: [reader.userId, owner.userId],
     });
-    expect(ownChild.data).toMatchObject({ visibility: 'private', memberIds: [] });
+    const child = (await documents(owner.api).post({ title: 'Kept', parentId: parent.id })).data!;
+
+    await deleteAccount(leaver.userId);
+
+    expect((await documents(outsider.api)({ documentId: child.id }).get()).status).toBe(404);
+    expect((await documents(reader.api)({ documentId: child.id }).get()).data).toMatchObject({
+      parentId: null,
+      isPrivate: true,
+      accessInherit: false,
+      ownerUserId: owner.userId,
+    });
+  });
+
+  it('lets only an owner move a page out of the private page it follows', async () => {
+    const owner = await setupOwnerProject();
+    const guest = await addMember(owner.api);
+    const parent = (await documents(owner.api).post({ title: 'Board', isPrivate: true })).data!;
+    await documents(owner.api)({ documentId: parent.id }).access.post({
+      version: parent.version,
+      isPrivate: true,
+      memberIds: [guest.userId],
+    });
+    const child = (await documents(owner.api).post({ title: 'Minutes', parentId: parent.id }))
+      .data!;
+    const sibling = (await documents(owner.api).post({ title: 'Agenda', parentId: parent.id }))
+      .data!;
+
+    const out = await documents(guest.api)({ documentId: child.id }).patch({
+      version: child.version,
+      parentId: null,
+    });
+    expect(out.status).toBe(403);
+    const inside = await documents(guest.api)({ documentId: child.id }).patch({
+      version: child.version,
+      parentId: sibling.id,
+    });
+    expect(inside.status).toBe(200);
+    const byOwner = await documents(owner.api)({ documentId: child.id }).patch({
+      version: inside.data!.version,
+      parentId: null,
+    });
+    expect(byOwner.data).toMatchObject({ parentId: null, isPrivate: false });
+  });
+
+  it('moves an inheriting page into and out of the access of its parent', async () => {
+    const owner = await setupOwnerProject();
+    const outsider = await addMember(owner.api);
+    const hidden = (await documents(owner.api).post({ title: 'Hidden', isPrivate: true })).data!;
+    const page = (await documents(owner.api).post({ title: 'Loose' })).data!;
+
+    const moved = await documents(owner.api)({ documentId: page.id }).patch({
+      version: page.version,
+      parentId: hidden.id,
+    });
+    expect(moved.data).toMatchObject({ isPrivate: true, accessSourceId: hidden.id });
+    expect((await documents(outsider.api)({ documentId: page.id }).get()).status).toBe(404);
+
+    await documents(owner.api)({ documentId: page.id }).patch({
+      version: moved.data!.version,
+      parentId: null,
+    });
+    expect((await documents(outsider.api)({ documentId: page.id }).get()).status).toBe(200);
   });
 
   it('drops the new owner from the shared list when a shared page changes owner', async () => {

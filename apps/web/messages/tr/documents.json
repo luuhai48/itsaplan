@@ -279,10 +279,12 @@
       "private": "Yalnızca sahibi"
     },
     "whoCanOpen": "Kimler açabilir",
+    "samePageAbove": "Üstteki sayfayla aynı",
     "everyoneIn": "{project} içindeki herkes",
     "specificPeople": "Belirli kişiler",
     "onlyYou": "Yalnızca siz",
     "onlyPerson": "Yalnızca {name}",
+    "moreOpen": "Üstteki sayfadan daha fazla kişiye açık.",
     "addPeople": "Kişi ekle",
     "searchPeople": "Kişi ekle…",
     "roleCannotOpen": "Rolü Docs’u açamıyor",

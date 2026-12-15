@@ -1,0 +1,1 @@
+ALTER TABLE "project_document" ADD COLUMN "access_inherit" boolean DEFAULT true NOT NULL;

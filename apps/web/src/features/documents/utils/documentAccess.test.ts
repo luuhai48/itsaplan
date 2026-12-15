@@ -14,6 +14,8 @@ function page(id: number, patch: Partial<ProjectDocumentSummary> = {}): ProjectD
     fullWidth: false,
     isPrivate: false,
     visibility: 'public',
+    accessInherit: true,
+    accessSourceId: null,
     isLocked: false,
     isPinned: false,
     pinPosition: null,

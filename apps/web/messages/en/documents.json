@@ -279,10 +279,12 @@
       "private": "Only the owner"
     },
     "whoCanOpen": "Who can open it",
+    "samePageAbove": "Same as the page above",
     "everyoneIn": "Everyone in {project}",
     "specificPeople": "Specific people",
     "onlyYou": "Only you",
     "onlyPerson": "Only {name}",
+    "moreOpen": "Open to more people than the page above.",
     "addPeople": "Add people",
     "searchPeople": "Add people…",
     "roleCannotOpen": "Their role cannot open Docs",

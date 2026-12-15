@@ -90,6 +90,10 @@ Workspace knowledge base (KB), spec in `docs/dev/knowledge-base.md`:
 - [ ] Agent evaluations: a set of test prompts per agent, run after a model or prompt change to catch a worse answer before users do
 - [ ] Model fallback: a second model takes over when the agent's provider fails or rate-limits it
 
+## Docs
+
+- [x] Inherited access: a page's subpages follow its access unless they have access of their own, and an owner always opens their page. Plan: [docs/plans/docs-inherited-access.md](docs/plans/docs-inherited-access.md)
+
 ## Security
 
 - [ ] SAML or OIDC and SCIM per workspace

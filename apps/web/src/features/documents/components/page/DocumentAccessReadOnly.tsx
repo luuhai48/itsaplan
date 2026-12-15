@@ -1,15 +1,22 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { ProjectDocument } from '@/lib/api/endpoints/documents';
+import type { ProjectDocument, ProjectDocumentSummary } from '@/lib/api/endpoints/documents';
 import { useShell } from '@/context/shellContext';
 import { usePermissions } from '@/hooks/usePermissions';
 import { useSession } from '@/lib/auth-client';
 import Avatar from '@/components/common/Avatar';
 import { DOCUMENT_ACCESS_ICON } from '../../utils/documentAccess';
 
-// Who can open the page, for someone who may not change it.
-export default function DocumentAccessReadOnly({ document }: { document: ProjectDocument }) {
+// Who can open the page, for someone who may not change it. `source` is the page above it whose
+// access it follows.
+export default function DocumentAccessReadOnly({
+  document,
+  source,
+}: {
+  document: ProjectDocument;
+  source: ProjectDocumentSummary | null;
+}) {
   const t = useTranslations('documents');
   const { data: session } = useSession();
   const { project } = useShell();
@@ -43,7 +50,14 @@ export default function DocumentAccessReadOnly({ document }: { document: Project
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
           <Icon className="size-4" />
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-sm font-medium">{title}</span>
+          {source && (
+            <span className="truncate text-xs text-muted-foreground" dir="auto">
+              {t('access.samePageAbove')}
+            </span>
+          )}
+        </span>
       </div>
       {people.length > 0 && (
         <ul className="mt-1 max-h-60 overflow-y-auto overscroll-contain">

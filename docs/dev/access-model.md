@@ -211,3 +211,32 @@ or on the request body is checked in the handler or the service.
   to the workspace owner.
 - A SCIM group mapping can grant `owner` on a project, outside `assertProjectAdmin`. It is set up in
   god mode and on the `workspaceScim` routes.
+
+## Docs pages
+
+A member who holds `documents` read in a project opens a Docs page by the page's access. Each page
+has one of four settings:
+
+| Setting                 | Who opens the page                                           |
+| ----------------------- | ------------------------------------------------------------ |
+| Same as the page above  | The people who open the nearest page above with its own setting |
+| Everyone in the project | Every member with `documents` read                           |
+| Specific people         | The page's owner and the members it is shared with           |
+| Only the owner          | The page's owner                                             |
+
+- A new subpage takes "Same as the page above". A top-level page with that setting is open to the
+  project.
+- The page's own owner always opens it, also under a private page they cannot open.
+- A setting of its own can open a subpage to more people than the page above. The access panel
+  says so.
+- A page's owner changes its setting. A change touches no subpage.
+- A page that resolves to private has no public link. A public link that shares subpages skips a
+  subpage that resolves to private.
+- Comments, mentions, notifications, page links and search use the same rule.
+- The page tree keeps a subtree together: it is listed under Pages or Private by its top page.
+
+### Account deletion
+
+The api deletes a deleted person's pages that have their own private setting. A subpage of such a
+page that another person owns moves to the top level. When that subpage followed the deleted page,
+it becomes "Specific people" with the deleted page's members, so its audience stays the same.

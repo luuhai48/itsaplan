@@ -279,10 +279,12 @@
       "private": "فقط مالک"
     },
     "whoCanOpen": "چه کسی می‌تواند آن را باز کند",
+    "samePageAbove": "مانند صفحهٔ بالایی",
     "everyoneIn": "همه در {project}",
     "specificPeople": "افراد مشخص",
     "onlyYou": "فقط شما",
     "onlyPerson": "فقط {name}",
+    "moreOpen": "برای افراد بیشتری از صفحهٔ بالایی باز است.",
     "addPeople": "افزودن افراد",
     "searchPeople": "افزودن افراد…",
     "roleCannotOpen": "نقش او اجازه باز کردن اسناد را نمی‌دهد",

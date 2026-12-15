@@ -46,7 +46,7 @@ export default function DocumentEditorHeader({
   menu: Omit<ComponentProps<typeof DocumentOptionsMenu>, 'projectKey' | 'document' | 'canCreate'>;
   commentsOpen: boolean;
   inspectorOpen: boolean;
-  onCreate: (parentId: number | null, isPrivate: boolean) => void;
+  onCreate: (parentId: number | null) => void;
   onRetrySave: () => void;
   onFavoriteChange: (favorite: boolean) => void;
   onCommentsToggle: () => void;

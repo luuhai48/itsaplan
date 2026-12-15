@@ -4,14 +4,11 @@ import { useState } from 'react';
 import { Link2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import type {
-  DocumentVisibility,
-  ProjectDocument,
-  ProjectDocumentSummary,
-} from '@/lib/api/endpoints/documents';
+import type { ProjectDocument, ProjectDocumentSummary } from '@/lib/api/endpoints/documents';
 import { copyText } from '@/utils/clipboard';
 import { documentPath, shareUrl } from '@/utils/paths';
 import { Button } from '@/components/ui/button';
+import type { DocumentAccessMode } from '../../utils/documentAccess';
 import DocumentAccessOptions from './DocumentAccessOptions';
 import DocumentAccessReadOnly from './DocumentAccessReadOnly';
 import DocumentAccessSection from './DocumentAccessSection';
@@ -36,19 +33,22 @@ export default function DocumentAccessPanel({
   sharingEnabled: boolean;
   disabled: boolean;
   onClose: () => void;
-  onChange: (isPrivate: boolean, memberIds?: string[]) => void;
+  onChange: (isPrivate: boolean, memberIds?: string[], inherit?: boolean) => void;
 }) {
   const t = useTranslations('documents');
   const tShare = useTranslations('common.share');
   // What the options show, which is not always the saved state: "Specific people" only
   // opens the picker, and nothing is saved until someone is added.
-  const [draft, setDraft] = useState<DocumentVisibility | null>(null);
+  const [draft, setDraft] = useState<DocumentAccessMode | null>(null);
   // A change that revokes the public link, until the owner confirms it.
-  const [pending, setPending] = useState<DocumentVisibility | null>(null);
+  const [pending, setPending] = useState<DocumentAccessMode | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const mode = draft ?? document.visibility;
+  const parent = ancestors.at(-1) ?? null;
+  const saved: DocumentAccessMode =
+    parent && document.accessInherit ? 'inherit' : document.visibility;
+  const mode = draft ?? saved;
 
-  function apply(next: DocumentVisibility) {
+  function apply(next: DocumentAccessMode) {
     setPending(null);
     if (next === 'restricted') {
       setDraft('restricted');
@@ -57,15 +57,17 @@ export default function DocumentAccessPanel({
     }
     setDraft(null);
     setPickerOpen(false);
-    if (next === document.visibility) return;
+    if (next === saved) return;
     // A page opened to the whole project keeps no members; the API clears them.
-    if (next === 'public') onChange(false);
+    if (next === 'inherit') onChange(false, undefined, true);
+    else if (next === 'public') onChange(false, undefined, false);
     else onChange(true, []);
   }
 
-  function pick(next: DocumentVisibility) {
+  function pick(next: DocumentAccessMode) {
     if (next === mode) return;
-    if (next !== 'public' && document.shareToken !== null) setPending(next);
+    const closes = next === 'inherit' ? parent!.isPrivate : next !== 'public';
+    if (closes && document.shareToken !== null) setPending(next);
     else apply(next);
   }
 
@@ -82,6 +84,8 @@ export default function DocumentAccessPanel({
           <DocumentAccessOptions
             projectKey={projectKey}
             memberIds={document.memberIds}
+            inheritHint={parent && t(`access.state.${parent.visibility}`)}
+            moreOpen={parent !== null && parent.isPrivate && saved === 'public'}
             mode={mode}
             pending={pending}
             disabled={disabled}
@@ -97,7 +101,10 @@ export default function DocumentAccessPanel({
             }}
           />
         ) : (
-          <DocumentAccessReadOnly document={document} />
+          <DocumentAccessReadOnly
+            document={document}
+            source={saved === 'inherit' ? parent : null}
+          />
         )}
       </DocumentAccessSection>
       {canShare && (
@@ -106,7 +113,9 @@ export default function DocumentAccessPanel({
           document={document}
           ancestors={ancestors}
           sharingEnabled={sharingEnabled}
-          projectPagesOnly={mode !== 'public' || pending !== null}
+          projectPagesOnly={
+            (mode === 'inherit' ? parent!.isPrivate : mode !== 'public') || pending !== null
+          }
           onClose={onClose}
         />
       )}

@@ -31,6 +31,7 @@ import {
 import { getParentRef, listSubtasks, type IssueRef } from '#modules/issues/subtasks';
 import { applyFilters } from '#modules/views/filters';
 import { revokedDocumentShare, rewriteAssetUrls } from '#modules/documents/service';
+import { documentVisibleTo } from '#modules/documents/access';
 import { projectSharingEnabled } from '#modules/workspaces/service';
 
 // Public read-only sharing: an issue, a saved view or a document carries an unguessable
@@ -499,11 +500,11 @@ export async function shareableDocumentProjectId(documentId: number): Promise<nu
   const rows = await db
     .select({ projectId: projectDocument.projectId })
     .from(projectDocument)
-    .where(and(eq(projectDocument.id, documentId), eq(projectDocument.isPrivate, false)));
+    .where(and(eq(projectDocument.id, documentId), documentVisibleTo(null)));
   return rows[0]?.projectId ?? null;
 }
 
-const readablePage = and(eq(projectDocument.isPrivate, false), isNull(projectDocument.archivedAt));
+const readablePage = and(documentVisibleTo(null), isNull(projectDocument.archivedAt));
 
 // Enables sharing for a document, the same way enableIssueShare does for an issue.
 export async function enableDocumentShare(

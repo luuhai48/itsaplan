@@ -1,6 +1,6 @@
 import { db, projectDocument, projectDocumentMember } from '@repo/db';
 import { and, eq } from 'drizzle-orm';
-import { documentVisibleTo } from '#modules/documents/access';
+import { accessSources, documentVisibleTo } from '#modules/documents/access';
 import { HttpError } from '#shared/lib';
 import { hasPermission } from '#shared/permissions';
 import type { MentionedUsers } from '#shared/mentions';
@@ -41,21 +41,30 @@ export async function mentionReach(
   let agentUserIds = target.place === 'comment' ? users.agentUserIds : [];
   if (target.on === 'document') {
     const [document] = await db
-      .select({ isPrivate: projectDocument.isPrivate, ownerUserId: projectDocument.ownerUserId })
+      .select({ ownerUserId: projectDocument.ownerUserId })
       .from(projectDocument)
       .where(
         and(eq(projectDocument.id, target.documentId), eq(projectDocument.projectId, projectId)),
       );
     if (!document) return { memberIds: [], agents: [] };
-    // A private page reaches only its owner and the members it is shared with.
-    const audience = document.isPrivate
+    // A private page reaches only the owner and members of the page its access comes from, and
+    // its own owner.
+    const source = (await accessSources(db, [target.documentId])).get(target.documentId);
+    const [sourceOwner] = source?.isPrivate
+      ? await db
+          .select({ ownerUserId: projectDocument.ownerUserId })
+          .from(projectDocument)
+          .where(eq(projectDocument.id, source.id))
+      : [];
+    const audience = source?.isPrivate
       ? new Set([
           document.ownerUserId,
+          sourceOwner?.ownerUserId ?? null,
           ...(
             await db
               .select({ userId: projectDocumentMember.userId })
               .from(projectDocumentMember)
-              .where(eq(projectDocumentMember.documentId, target.documentId))
+              .where(eq(projectDocumentMember.documentId, source.id))
           ).map((row) => row.userId),
         ])
       : null;

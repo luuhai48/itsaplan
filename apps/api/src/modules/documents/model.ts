@@ -30,8 +30,14 @@ const DocumentSummaryResponse = t.Object({
   icon: t.Nullable(t.String()),
   metadata: t.Record(t.String(), t.Any()),
   fullWidth: t.Boolean(),
-  isPrivate: t.Boolean(),
+  isPrivate: t.Boolean({ description: 'The access that applies, its own or inherited.' }),
   visibility: t.Union([t.Literal('public'), t.Literal('private'), t.Literal('restricted')]),
+  accessInherit: t.Boolean({
+    description: 'The page follows the page above it; false when its access is its own.',
+  }),
+  accessSourceId: t.Nullable(
+    t.Number({ description: 'The page above it that its access comes from.' }),
+  ),
   isLocked: t.Boolean(),
   isPinned: t.Boolean({
     description: 'Shown on the Docs home to everyone in the project.',
@@ -112,6 +118,13 @@ export const documentVersionBody = t.Object({
 export const documentAccessBody = t.Object({
   version: t.Integer({ minimum: 1 }),
   isPrivate: t.Boolean(),
+  inherit: t.Optional(
+    t.Boolean({
+      description:
+        'With isPrivate false: true follows the page above, false opens the page to the ' +
+        'project whatever the page above allows. Left out, a page above it decides: true.',
+    }),
+  ),
   memberIds: t.Optional(
     t.Array(t.String(), {
       description:

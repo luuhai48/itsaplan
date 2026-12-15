@@ -14,6 +14,8 @@ function document(id: number, parentId: number | null, title: string): ProjectDo
     fullWidth: false,
     isPrivate: false,
     visibility: 'public',
+    accessInherit: true,
+    accessSourceId: null,
     isLocked: false,
     isPinned: false,
     pinPosition: null,
@@ -65,7 +67,7 @@ describe('documentChildren', () => {
 });
 
 describe('documentBranchIds', () => {
-  it('lists each page that has a subpage in the same tree', () => {
+  it('lists each page that has a subpage in the list', () => {
     const root = document(1, null, 'Root');
     const section = document(2, 1, 'Section');
     const leaf = document(3, 2, 'Leaf');
@@ -75,7 +77,7 @@ describe('documentBranchIds', () => {
 
     assert.deepEqual(
       documentBranchIds([root, section, leaf, sibling, orphan, privatePage]),
-      [1, 2],
+      [1, 2, 3],
     );
   });
 });

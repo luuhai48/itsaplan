@@ -279,10 +279,12 @@
       "private": "Chỉ chủ sở hữu"
     },
     "whoCanOpen": "Ai có thể mở",
+    "samePageAbove": "Giống trang phía trên",
     "everyoneIn": "Mọi người trong {project}",
     "specificPeople": "Người được chọn",
     "onlyYou": "Chỉ bạn",
     "onlyPerson": "Chỉ {name}",
+    "moreOpen": "Nhiều người mở được hơn trang phía trên.",
     "addPeople": "Thêm người",
     "searchPeople": "Thêm người…",
     "roleCannotOpen": "Vai trò của họ không mở được Tài liệu",

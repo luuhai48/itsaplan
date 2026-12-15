@@ -286,7 +286,7 @@ describe('documentMoveParents', () => {
     assert.deepEqual(offered(source, documents), [[5, []]]);
   });
 
-  it('leaves out archived pages and pages with another access', () => {
+  it('leaves out archived pages and offers pages with another access', () => {
     const source = active(1, null, 1024);
     const documents = [
       source,
@@ -294,8 +294,10 @@ describe('documentMoveParents', () => {
       active(3, null, 3072, { isPrivate: true }),
       active(4, 3, 1024),
     ];
-    assert.deepEqual(offered(source, documents), [[4, [3]]]);
-    assert.deepEqual(offered(documents[2]!, documents), []);
+    assert.deepEqual(offered(source, documents), [
+      [3, []],
+      [4, [3]],
+    ]);
   });
 
   it('offers a page whose parent the viewer does not see as a top-level page', () => {

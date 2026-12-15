@@ -1,6 +1,7 @@
 import type { SQL } from 'bun';
 import { db } from '@repo/db';
 import { sql } from 'drizzle-orm';
+import { documentAccessSql } from '#modules/documents/access';
 import { embed } from './embed';
 
 export type SourceKind = 'page' | 'issue' | 'doc';
@@ -209,14 +210,6 @@ async function issuesByKey(query: string, projectIds: number[]): Promise<number[
   return rows.map((row) => row.id);
 }
 
-// The documents a person may open, the rule of the Docs list (documentVisibleTo); public ones only
-// without a person.
-function docVisible(userId: string | null) {
-  if (userId === null) return sql`NOT d.is_private`;
-  return sql`(NOT d.is_private OR d.owner_user_id = ${userId} OR EXISTS (
-    SELECT 1 FROM project_document_member m WHERE m.document_id = d.id AND m.user_id = ${userId}))`;
-}
-
 // Reads the title and key of each hit from the main database, and drops a source archived or
 // deleted since it was indexed, or out of scope by now.
 async function readHits(
@@ -255,7 +248,7 @@ async function readHits(
           FROM project_document d JOIN project p ON p.id = d.project_id
           WHERE d.id IN (${ids(docIds)}) AND d.archived_at IS NULL AND p.archived_at IS NULL
             AND d.project_id IN (${ids(docProjectIds)})
-            AND ${docVisible(scope.docs!.userId)}`);
+            AND ${documentAccessSql(sql`d`, scope.docs!.userId)}`);
   const found = new Map<string, { title: string; key: string | null }>([
     ...pages.map((row) => [`page:${row.id}`, { title: row.title, key: null }] as const),
     ...issues.map((row) => [`issue:${row.id}`, { title: row.title, key: row.key }] as const),

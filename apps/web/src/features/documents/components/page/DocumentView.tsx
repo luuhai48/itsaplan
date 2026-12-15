@@ -65,9 +65,9 @@ export default function DocumentView({
     ],
   });
 
-  const create = async (parentId: number | null, isPrivate: boolean) => {
+  const create = async (parentId: number | null) => {
     try {
-      const created = await createDocument.mutateAsync({ parentId, isPrivate });
+      const created = await createDocument.mutateAsync({ parentId });
       onCreated?.();
       router.push(documentPath(projectKey, created.id));
     } catch {
@@ -86,7 +86,7 @@ export default function DocumentView({
             documents={allDocumentsQuery.data ?? []}
             canCreate={can('documents', 'create')}
             loading={!documentQuery.isError}
-            onCreate={(parentId, isPrivate) => void create(parentId, isPrivate)}
+            onCreate={(parentId) => void create(parentId)}
           />
         </DocumentTopBar>
         {documentQuery.isError ? (
@@ -142,7 +142,7 @@ export default function DocumentView({
       canDelete={can('documents', 'delete')}
       commentId={commentId}
       onBack={onBack}
-      onCreate={(parentId, isPrivate) => void create(parentId, isPrivate)}
+      onCreate={(parentId) => void create(parentId)}
       onDuplicate={duplicate}
       onDelete={async (version) => {
         await deleteDocument.mutateAsync({ documentId: document.id, version });

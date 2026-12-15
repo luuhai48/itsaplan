@@ -723,6 +723,9 @@ export const documentRoutes = new Elysia({
       if (!body.isPrivate && body.memberIds !== undefined) {
         throw new HttpError(400, 'Only a private document can be shared with chosen members');
       }
+      if (body.isPrivate && body.inherit) {
+        throw new HttpError(400, 'A private document cannot follow the page above it');
+      }
       const document = await setDocumentAccess(
         project.id,
         params.documentId,
@@ -730,6 +733,7 @@ export const documentRoutes = new Elysia({
         body.version,
         body.isPrivate,
         body.memberIds,
+        body.inherit ?? !body.isPrivate,
       );
       if (!document) throw new HttpError(404, 'Document not found');
       return document;
@@ -743,9 +747,10 @@ export const documentRoutes = new Elysia({
       detail: {
         summary: 'Change document access',
         description:
-          'Make a document public to the project or private to you. A private document can be ' +
-          'shared with chosen members: send their user ids in memberIds. Only its owner can do ' +
-          'this. A project owner must first claim an orphaned ' +
+          'Make a document private to you, or have it follow the page above it, or open it to ' +
+          'the project whatever the page above allows (inherit false). Subpages that follow ' +
+          'this page get the same access. A private document can be shared with chosen ' +
+          'members: send their user ids in memberIds. Only its owner can do this. A project owner must first claim an orphaned ' +
           'public document with transfer_document_ownership.',
         ...mcpTool('set_document_access'),
       },

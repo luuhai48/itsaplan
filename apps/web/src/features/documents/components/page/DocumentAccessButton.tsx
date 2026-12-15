@@ -31,7 +31,7 @@ export default function DocumentAccessButton({
   disabled: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onChange: (isPrivate: boolean, memberIds?: string[]) => void;
+  onChange: (isPrivate: boolean, memberIds?: string[], inherit?: boolean) => void;
 }) {
   const t = useTranslations('documents');
   if (document.archivedAt !== null) return null;

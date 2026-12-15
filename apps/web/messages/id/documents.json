@@ -279,10 +279,12 @@
       "private": "Hanya pemilik"
     },
     "whoCanOpen": "Siapa yang dapat membukanya",
+    "samePageAbove": "Sama seperti halaman di atasnya",
     "everyoneIn": "Semua orang di {project}",
     "specificPeople": "Orang tertentu",
     "onlyYou": "Hanya Anda",
     "onlyPerson": "Hanya {name}",
+    "moreOpen": "Terbuka untuk lebih banyak orang daripada halaman di atasnya.",
     "addPeople": "Tambahkan orang",
     "searchPeople": "Tambahkan orang…",
     "roleCannotOpen": "Perannya tidak dapat membuka Docs",

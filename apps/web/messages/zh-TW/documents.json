@@ -279,10 +279,12 @@
       "private": "僅所有者"
     },
     "whoCanOpen": "誰可以開啟",
+    "samePageAbove": "與上層頁面相同",
     "everyoneIn": "{project} 中的所有人",
     "specificPeople": "指定人員",
     "onlyYou": "僅限你自己",
     "onlyPerson": "僅限 {name}",
+    "moreOpen": "比上層頁面對更多人開放。",
     "addPeople": "新增人員",
     "searchPeople": "新增人員…",
     "roleCannotOpen": "其角色無法開啟文件",

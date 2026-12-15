@@ -57,6 +57,7 @@ export async function deleteAccount(userId: string): Promise<boolean> {
         id: projectDocument.id,
         ownerUserId: projectDocument.ownerUserId,
         parentId: projectDocument.parentId,
+        accessInherit: projectDocument.accessInherit,
       })
       .from(projectDocument)
       .where(
@@ -73,13 +74,23 @@ export async function deleteAccount(userId: string): Promise<boolean> {
       .orderBy(asc(projectDocument.id))
       .for('update');
     for (const document of affectedPublicDocuments) {
+      const detached = document.parentId !== null && privateDocumentIds.includes(document.parentId);
+      // A subpage that took its access from the deleted private page keeps that audience: it
+      // becomes private and shared with the same members.
+      const keepsAudience = detached && document.accessInherit;
+      if (keepsAudience) {
+        await tx.execute(sql`
+          INSERT INTO project_document_member (document_id, user_id)
+          SELECT ${document.id}, m.user_id FROM project_document_member m
+          WHERE m.document_id = ${document.parentId} AND m.user_id <> ${userId}
+          ON CONFLICT DO NOTHING`);
+      }
       await tx
         .update(projectDocument)
         .set({
           ...(document.ownerUserId === userId ? { ownerUserId: null } : {}),
-          ...(document.parentId !== null && privateDocumentIds.includes(document.parentId)
-            ? { parentId: null }
-            : {}),
+          ...(detached ? { parentId: null } : {}),
+          ...(keepsAudience ? { isPrivate: true, accessInherit: false } : {}),
           updatedByUserId: userId,
           updatedAt: sql`now()`,
           version: sql`${projectDocument.version} + 1`,

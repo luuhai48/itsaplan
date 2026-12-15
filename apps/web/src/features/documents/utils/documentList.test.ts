@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { ProjectDocumentSummary } from '@/lib/api/endpoints/documents';
-import { compareDocuments, documentGroup, documentMatchesFilters } from './documentList';
+import {
+  compareDocuments,
+  documentGroup,
+  documentMatchesFilters,
+  documentTrees,
+} from './documentList';
 
 describe('documentMatchesFilters', () => {
   const now = Date.parse('2026-11-23T12:00:00.000Z');
@@ -35,6 +40,30 @@ describe('documentGroup', () => {
 
   test('is safe to reorder when every parent is in the list', () => {
     assert.equal(documentGroup([page(1, null), page(2, 1)]).reorderSafe, true);
+  });
+});
+
+describe('documentTrees', () => {
+  const page = (id: number, parentId: number | null, isPrivate: boolean) =>
+    ({ id, parentId, isPrivate }) as ProjectDocumentSummary;
+
+  test('puts a subtree where its top page goes', () => {
+    const trees = documentTrees([
+      page(1, null, true),
+      page(2, 1, false),
+      page(3, 2, false),
+      page(4, null, false),
+      page(5, 4, true),
+      page(6, 99, true),
+    ]);
+    assert.deepEqual(
+      trees.private.map((document) => document.id),
+      [1, 2, 3, 6],
+    );
+    assert.deepEqual(
+      trees.pages.map((document) => document.id),
+      [4, 5],
+    );
   });
 });
 

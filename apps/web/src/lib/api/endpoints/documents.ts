@@ -34,8 +34,13 @@ export interface ProjectDocumentSummary {
   icon: string | null;
   metadata: Record<string, unknown>;
   fullWidth: boolean;
+  // The access that applies to the page: its own, or the one it follows from a page above it.
   isPrivate: boolean;
   visibility: DocumentVisibility;
+  accessInherit: boolean;
+  // The page above whose access applies; null when the page has access of its own or is open
+  // to the project with nothing above it to follow.
+  accessSourceId: number | null;
   isLocked: boolean;
   isPinned: boolean;
   // The place of a pinned page on the Docs home, lowest first. Null when it is not pinned.
@@ -213,7 +218,7 @@ export const deleteDocument = (projectKey: string, documentId: number, version: 
 export const setDocumentAccess = (
   projectKey: string,
   documentId: number,
-  input: { version: number; isPrivate: boolean; memberIds?: string[] },
+  input: { version: number; isPrivate: boolean; memberIds?: string[]; inherit?: boolean },
 ) =>
   request<ProjectDocument>(`/projects/${projectKey}/documents/${documentId}/access`, {
     method: 'POST',

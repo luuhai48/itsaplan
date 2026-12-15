@@ -33,7 +33,7 @@ export default function DocumentTree({
   sortBy: DocumentSort;
   sortDirection: 'asc' | 'desc';
   reorderEnabled: boolean;
-  onCreate: (parentId: number, isPrivate: boolean) => void;
+  onCreate: (parentId: number) => void;
 }) {
   const { can, isOwner } = usePermissions();
   const userId = useSession().data?.user.id ?? null;
@@ -71,7 +71,7 @@ export default function DocumentTree({
           const children = byParent.get(item.id) ?? [];
           const isExpanded = expanded.has(item.id);
           const creatable = canCreate && item.archivedAt === null;
-          const create = () => onCreate(item.id, item.isPrivate);
+          const create = () => onCreate(item.id);
           return (
             <SortableDocumentRow
               key={item.id}

@@ -19,7 +19,7 @@ import {
   projectSetting,
   type DbExecutor,
 } from '@repo/db';
-import { and, eq, inArray, ne, or } from 'drizzle-orm';
+import { and, eq, getTableColumns, inArray, ne, not, or } from 'drizzle-orm';
 import { HttpError } from '#shared/lib';
 import {
   DEFAULT_COLUMNS,
@@ -45,6 +45,7 @@ import {
   deleteAttachmentObject,
 } from '#modules/attachments/storage';
 import { assertValidDocumentContentJson, replaceAssetReferences } from '#modules/documents/service';
+import { documentIsPrivate } from '#modules/documents/access';
 import { copyBlocks, emptiedAction } from '#modules/actions/extensions';
 import { copySections } from './copy-extension';
 import { mapDisplay, mapEffect, mapFilters, mapLayout, type References } from './references';
@@ -681,17 +682,20 @@ export async function copyProject(
     const proj = inserted.project;
     if (inc.documents) {
       const documentRows = await tx
-        .select()
+        .select({ ...getTableColumns(projectDocument), resolvedPrivate: documentIsPrivate() })
         .from(projectDocument)
         .where(
           and(
             eq(projectDocument.projectId, sourceProjectId),
-            or(eq(projectDocument.isPrivate, false), eq(projectDocument.ownerUserId, ownerId)),
+            or(not(documentIsPrivate()), eq(projectDocument.ownerUserId, ownerId)),
           ),
         )
         .orderBy(projectDocument.position, projectDocument.id);
+      const copiedIds = new Set(documentRows.map((document) => document.id));
       const documentMap = new Map<number, number>();
       for (const d of documentRows) {
+        // A page whose private access source stays behind keeps its privacy as a page of its own.
+        const ownPrivate = d.resolvedPrivate && (d.parentId === null || !copiedIds.has(d.parentId));
         assertValidDocumentContentJson(d.contentJson);
         const [created] = await tx
           .insert(projectDocument)
@@ -703,7 +707,8 @@ export async function copyProject(
             icon: d.icon,
             metadata: d.metadata,
             fullWidth: d.fullWidth,
-            isPrivate: d.isPrivate,
+            isPrivate: d.isPrivate || ownPrivate,
+            accessInherit: d.accessInherit && !ownPrivate,
             isLocked: d.isLocked,
             isPinned: d.isPinned,
             pinPosition: d.pinPosition,

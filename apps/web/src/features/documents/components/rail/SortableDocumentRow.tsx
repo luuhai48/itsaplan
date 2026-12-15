@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { documentPath } from '@/utils/paths';
 import DocumentIconButton from '../DocumentIconButton';
 import DocumentsRailIcon from '../DocumentsRailIcon';
+import DocumentsRailTitle from './DocumentsRailTitle';
 
 // The whole row is the drag handle for a pointer. From the keyboard, Space on the link picks
 // the page up, and Move up, Move down and Move to in its menu do the same.
@@ -100,9 +101,7 @@ export default function SortableDocumentRow({
           onClick={onOpen}
         >
           <DocumentsRailIcon icon={document.icon} />
-          <span className="min-w-0 flex-1 truncate" dir="auto">
-            {title}
-          </span>
+          <DocumentsRailTitle title={title} />
           <span className="flex shrink-0 gap-1.5 text-muted-foreground group-focus-within/row:hidden group-hover/row:hidden group-has-[[data-state=open]]/row:hidden pointer-coarse:hidden [&_svg]:size-3">
             {document.isPinned && !document.isPrivate && (
               <Pin role="img" aria-label={t('pinnedPage')} />

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Editor } from '@tiptap/react';
 import type { ProjectDocument, ProjectDocumentSummary } from '@/lib/api/endpoints/documents';
 import { useSession } from '@/lib/auth-client';
@@ -142,13 +142,6 @@ export default function DocumentEditor({
     actions.pending ||
     saveState === 'saving' ||
     (usesSession && (!collaboration.ready || collaboration.status === 'saving'));
-
-  useEffect(() => {
-    const element = titleRef.current;
-    if (!element) return;
-    element.style.height = 'auto';
-    element.style.height = `${element.scrollHeight}px`;
-  }, [title]);
 
   const status = documentPageStatus({
     archived,

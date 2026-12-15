@@ -35,31 +35,41 @@ export default function DocumentPageTitle({
 
   return (
     <header className="group/title relative mb-8 flex flex-col gap-3">
-      <div className="flex items-center gap-2.5">
+      {/* The icon box (52px) is centred on the first title line, so it stays at the top when the
+          title wraps. */}
+      <div className="flex items-start gap-2.5 [&>:first-child]:-my-[calc((52px-clamp(30px,4cqi,40px)*1.12)/2)]">
         <DocumentIconPicker icon={icon} editable={canEdit} onChange={onIconChange} />
         {canEdit ? (
-          <textarea
-            ref={ref}
-            value={title}
-            readOnly={!editable}
-            rows={1}
-            maxLength={255}
-            placeholder={t('titlePlaceholder')}
-            aria-label={t('pageTitle')}
-            dir="auto"
-            spellCheck={false}
-            className={cn(
-              TITLE,
-              '[field-sizing:content] resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground/60',
-            )}
-            onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, ''))}
-            onBlur={onSave}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              onSubmit();
-            }}
-          />
+          // A hidden copy of the title in the same grid cell sets the height, so the title keeps
+          // its lines when the page width changes, as when a sidebar opens.
+          <div className={cn(TITLE, 'grid')}>
+            <span
+              aria-hidden
+              className="invisible col-start-1 row-start-1 break-words whitespace-pre-wrap"
+              dir="auto"
+            >
+              {(title || t('titlePlaceholder')) + ' '}
+            </span>
+            <textarea
+              ref={ref}
+              value={title}
+              readOnly={!editable}
+              rows={1}
+              maxLength={255}
+              placeholder={t('titlePlaceholder')}
+              aria-label={t('pageTitle')}
+              dir="auto"
+              spellCheck={false}
+              className="col-start-1 row-start-1 resize-none overflow-hidden bg-transparent break-words outline-none placeholder:text-muted-foreground/60"
+              onChange={(event) => onChange(event.target.value.replace(/[\r\n]+/g, ''))}
+              onBlur={onSave}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                onSubmit();
+              }}
+            />
+          </div>
         ) : (
           <h1 className={TITLE} dir="auto">
             {title.trim() || t('untitled')}

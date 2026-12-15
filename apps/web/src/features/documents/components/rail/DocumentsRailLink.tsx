@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import DocumentsRailTitle from './DocumentsRailTitle';
 
 // A flat row of the rail: Home, a favorite or a search result. It lines up with the titles of
 // the tree rows.
@@ -27,9 +28,7 @@ export default function DocumentsRailLink({
       )}
     >
       {icon}
-      <span className="min-w-0 flex-1 truncate" dir="auto">
-        {title}
-      </span>
+      <DocumentsRailTitle title={title} />
       {detail}
     </Link>
   );

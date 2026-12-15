@@ -6,7 +6,6 @@ import { z } from 'zod';
 import type { AgentWork } from '#modules/agents/core/agent-build';
 import type { AgentRunTrigger } from '#modules/agents/model';
 import { getAgentById } from '#modules/agents/core/service';
-import { readableProjectIds } from '#shared/access';
 import { HttpError } from '#shared/lib';
 import {
   agentKnowledgeBase,
@@ -17,9 +16,8 @@ import {
   updatePage,
   type KnowledgeReach,
 } from './service';
-import { search } from './search';
+import { runScope, search } from './search';
 import { sensitiveData } from './sensitive';
-import type { SearchScope } from './vector/search';
 
 const PROMPT_READ = `
 
@@ -98,13 +96,6 @@ export async function withKnowledge(config: AgentConfig, work: AgentWork): Promi
     }
   }
 
-  // The KB, and the run's project while whoever the run is bound by reads its issues.
-  async function runScope(): Promise<SearchScope> {
-    if (!boundBy) return { pages: true, projectIds: [work.projectId] };
-    const readable = await readableProjectIds(boundBy, [['work_items', 'read']]);
-    return { pages: true, projectIds: readable.includes(work.projectId) ? [work.projectId] : [] };
-  }
-
   async function livePage(pageId: number) {
     const page = await getPage(workspaceId, pageId);
     if (page.archivedAt) throw new HttpError(404, 'Page not found');
@@ -115,14 +106,18 @@ export async function withKnowledge(config: AgentConfig, work: AgentWork): Promi
     kb_search: createTool({
       id: 'kb_search',
       description:
-        'Search the knowledge base and the issues of this project by meaning and by keywords. ' +
-        'Returns the best pages and issues with a snippet; read a page with kb_get_page, an ' +
-        'issue by its key.',
+        'Search the knowledge base and the issues and public documents of this project by ' +
+        'meaning and by keywords. Returns the best hits with a snippet; read a page with ' +
+        'kb_get_page, an issue by its key, a document by its id.',
       inputSchema: z.object({ query: z.string().min(1).max(500) }),
       execute: async ({ query }) =>
         answer(async () => {
           await assertReach();
-          return { results: (await search(workspaceId, query, await runScope())).hits };
+          return {
+            results: (
+              await search(workspaceId, query, await runScope(workspaceId, work.projectId, boundBy))
+            ).hits,
+          };
         }),
     }),
     kb_list_pages: createTool({

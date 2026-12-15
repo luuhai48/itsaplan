@@ -78,7 +78,7 @@ describe.skipIf(!vectors)('knowledge indexing', () => {
     while ((await indexDueJobs(v)) > 0);
   }
 
-  async function chunksOf(kind: 'page' | 'issue', id: number): Promise<string[]> {
+  async function chunksOf(kind: 'page' | 'issue' | 'doc', id: number): Promise<string[]> {
     const rows: { content: string }[] = await v`
       select content from knowledge_chunk
       where source_kind = ${kind} and source_id = ${id} order by chunk_index`;
@@ -90,13 +90,13 @@ describe.skipIf(!vectors)('knowledge indexing', () => {
     await ctx.settings.put({ enabled: true });
     const page = (await ctx.kb.pages.post({ title: 'Acme', content: 'Contact: Lan.' })).data!;
     await drain();
-    expect(await chunksOf('page', page.id)).toEqual(['Acme\n\nContact: Lan.']);
+    expect(await chunksOf('page', page.id)).toEqual(['Acme', 'Acme\n\nContact: Lan.']);
 
     await ctx.kb
       .pages({ pageId: page.id })
       .patch({ version: page.version, content: 'Contact: Minh.' });
     await drain();
-    expect(await chunksOf('page', page.id)).toEqual(['Acme\n\nContact: Minh.']);
+    expect(await chunksOf('page', page.id)).toEqual(['Acme', 'Acme\n\nContact: Minh.']);
 
     await ctx.kb.pages({ pageId: page.id }).archived.put({ archived: true });
     await drain();
@@ -104,7 +104,7 @@ describe.skipIf(!vectors)('knowledge indexing', () => {
 
     await ctx.kb.pages({ pageId: page.id }).archived.put({ archived: false });
     await drain();
-    expect(await chunksOf('page', page.id)).toHaveLength(1);
+    expect(await chunksOf('page', page.id)).toHaveLength(2);
 
     await ctx.kb.pages({ pageId: page.id }).archived.put({ archived: true });
     await ctx.kb.pages({ pageId: page.id }).delete();
@@ -122,7 +122,10 @@ describe.skipIf(!vectors)('knowledge indexing', () => {
     await ctx.settings.put({ enabled: true });
     const after = await ctx.addIssue('Export is slow');
     await drain();
-    expect(await chunksOf('issue', before)).toEqual(['Login fails\n\nUsers see a 500.']);
+    expect(await chunksOf('issue', before)).toEqual([
+      'Login fails',
+      'Login fails\n\nUsers see a 500.',
+    ]);
     expect(await chunksOf('issue', after)).toHaveLength(1);
 
     const team = ctx.api
@@ -133,11 +136,55 @@ describe.skipIf(!vectors)('knowledge indexing', () => {
     expect(await chunksOf('issue', before)).toEqual([]);
     await team.restore.post();
     await drain();
-    expect(await chunksOf('issue', before)).toHaveLength(1);
+    expect(await chunksOf('issue', before)).toHaveLength(2);
 
     await ctx.settings.put({ enabled: false });
     await drain();
     expect(await chunksOf('issue', after)).toEqual([]);
+  });
+
+  it('follows a document through create, edit, Docs off, archive and delete', async () => {
+    const ctx = await setup();
+    await ctx.settings.put({ enabled: true });
+    const project = ctx.api.projects({ projectKey: 'MKT' });
+    const doc = (await project.documents.post({ title: 'Release', content: 'Tag on Friday.' }))
+      .data!;
+    await drain();
+    expect(await chunksOf('doc', doc.id)).toEqual(['Release', 'Release\n\nTag on Friday.']);
+
+    const edited = (
+      await project.documents({ documentId: doc.id }).patch({
+        version: doc.version,
+        content: 'Tag on Monday.',
+      })
+    ).data!;
+    await drain();
+    expect(await chunksOf('doc', doc.id)).toEqual(['Release', 'Release\n\nTag on Monday.']);
+
+    await project.settings.patch({ features: { documents: false } });
+    await drain();
+    expect(await chunksOf('doc', doc.id)).toHaveLength(2);
+    await project.settings.patch({ features: { documents: true } });
+
+    const archived = (
+      await project.documents({ documentId: doc.id }).archive.post({ version: edited.version })
+    ).data!;
+    await drain();
+    expect(await chunksOf('doc', doc.id)).toEqual([]);
+
+    await project.documents({ documentId: doc.id }).delete(
+      {},
+      {
+        query: { version: archived.version },
+      },
+    );
+    await drain();
+    expect(await chunksOf('doc', doc.id)).toEqual([]);
+
+    const later = (await project.documents.post({ title: 'Later', content: 'Text.' })).data!;
+    await ctx.settings.put({ enabled: false });
+    await drain();
+    expect(await chunksOf('doc', later.id)).toEqual([]);
   });
 
   it('embeds only the chunks whose text changed, and keeps one job per source', async () => {
@@ -184,7 +231,7 @@ describe.skipIf(!vectors)('knowledge indexing', () => {
     stub.failing = false;
     await db.update(knowledgeJob).set({ nextAttemptAt: new Date() });
     await drain();
-    expect(await chunksOf('page', page.id)).toHaveLength(1);
+    expect(await chunksOf('page', page.id)).toHaveLength(2);
     expect(await db.select().from(knowledgeJob)).toEqual([]);
   });
 

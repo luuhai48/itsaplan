@@ -136,6 +136,6 @@ export const knowledgeJob = pgTable(
   (t) => [
     primaryKey({ columns: [t.sourceKind, t.sourceId] }),
     index('knowledge_job_due_idx').on(t.nextAttemptAt),
-    check('knowledge_job_source_kind_check', sql`${t.sourceKind} IN ('page', 'issue')`),
+    check('knowledge_job_source_kind_check', sql`${t.sourceKind} IN ('page', 'issue', 'doc')`),
   ],
 );

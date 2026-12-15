@@ -134,8 +134,8 @@ KB tool. A status or event run whose chain an agent started outside any run gets
 
 ## Search by meaning
 
-Search covers the KB pages and the issues of every project in the workspace. Comments and notes are
-not indexed.
+Search covers the KB pages, and the issues and Docs pages of every project in the workspace.
+Comments and notes are not indexed.
 
 **Vector database.**
 
@@ -155,8 +155,8 @@ not indexed.
 |---|---|
 | `id` | primary key |
 | `workspace_id` | the workspace of the source |
-| `project_id` | the project of an issue, for the access filter; null for a KB page |
-| `source_kind` | `page` or `issue` |
+| `project_id` | the project of an issue or a Docs page, for the access filter; null for a KB page |
+| `source_kind` | `page`, `issue` or `doc` (a Docs page) |
 | `source_id` | id of the source |
 | `chunk_index` | order of the chunk in its source |
 | `content` | chunk text, shown in results and matched by keywords |
@@ -171,17 +171,21 @@ Indexes: HNSW on `embedding` (cosine), `(workspace_id, project_id)`, trigram on 
 - KB pages that are not archived, while the KB is on.
 - Issues that are not archived, in projects that are not archived, while the KB of their workspace
   is on.
-- An archived page or issue, and an issue of an archived project, have no chunks.
+- Docs pages that are not archived, in projects that are not archived, while the KB of their
+  workspace is on. Private pages and pages of a project with Docs off are indexed too; search
+  filters them.
+- An archived page, issue or Docs page, and one of an archived project, have no chunks.
 
 **Queue.** Triggers in the main database add a row to `knowledge_job` when:
 
-- a page or issue is created, deleted, archived or restored, or its title, description or content
-  changes;
-- an issue moves to another project;
+- a page, issue or Docs page is created, deleted, archived or restored, or its title, description
+  or content changes;
+- an issue or a Docs page moves to another project;
 - a project is archived, restored or moved to another team;
-- a KB is turned on or off: every page and issue of the workspace.
+- a KB is turned on or off: every page, issue and Docs page of the workspace.
 
-An issue is queued only while the KB of its workspace, before or after the change, is on. A source
+An issue or a Docs page is queued only while the KB of its workspace, before or after the change,
+is on. A source
 has one row however often it changes. A change made while the source is being indexed keeps the
 row, so the source is indexed again. The triggers catch every writer: the routes, live editing,
 agents, uploads, imports and moves.
@@ -195,8 +199,9 @@ while jobs are waiting. Several replicas can run it: each job is taken by one re
 2. For each, it reads the source from the main database. A source that is gone or not indexed loses
    its chunks.
 3. It splits the text into chunks of at most 1,200 characters on Markdown headings, paragraphs and
-   sentences, with an overlap of about 150 characters. Each chunk starts with the source title. It
-   embeds only the chunks whose text changed, 32 per request.
+   sentences, with an overlap of about 150 characters. Each chunk starts with the source title.
+   The title is also a chunk of its own, so a query that names the topic finds a source whose long
+   text covers other words. It embeds only the chunks whose text changed, 32 per request.
 4. It replaces the source's chunks.
 5. A failure sets `last_error` and retries after 30 seconds, doubling each time up to 1 hour.
    Other jobs go on.
@@ -222,9 +227,15 @@ agents work, and `kb_search` falls back to a title and content match on KB pages
 
 **Search.**
 
-1. The api lists what the caller may read in the workspace: the KB pages while they read the KB,
-   and the projects whose issues they may read. For an agent: the KB, and the run's project while
-   the person the run is bound by reads its issues.
+1. The api lists what the caller may read in the workspace:
+   - the KB pages while they read the KB, except in the command palette;
+   - the projects whose issues they may read;
+   - in the command palette, the Docs pages of the projects with Docs on where they hold
+     `documents` read: public pages, and private pages they own or that are shared with them.
+
+   For an agent: the KB, and the run's project for issues while the person the run is bound by
+   reads its issues, and for public Docs pages while that person holds `documents` read there and
+   Docs are on.
 2. It embeds the query and takes the 30 nearest chunks by cosine and the 30 best keyword matches
    by trigram word similarity, both filtered to those sources.
    - A chunk more than 0.05 in cosine distance further than the nearest one is dropped.
@@ -240,8 +251,8 @@ embedding server does not answer, search returns the keyword matches only. Witho
 `VECTOR_DATABASE_URL` or `EMBEDDING_URL`, search matches the words of the query in page titles and
 text, and finds no issues.
 
-A result names its kind (`page` or `issue`), title, a snippet of up to 300 characters, and for an
-issue its key. In the rail an issue opens in its project.
+A result names its kind (`page`, `issue` or `doc`), title, a snippet of up to 300 characters, and
+for an issue its key. A source found by its title shows the start of its text as the snippet. In the rail an issue opens in its project.
 
 The answer also says whether it is `confident`. Both conditions must hold:
 
@@ -253,27 +264,37 @@ about 60 issues.
 
 Search runs in two places:
 
-- The rail of the KB searches that workspace's KB, pages and issues.
-- The command palette (`Ctrl+K`) finds issues by meaning through the index of every KB the user
-  reads. It never lists or links a KB page: the KB index only helps it find issues.
+- The rail of the KB searches that workspace's KB pages and issues.
+- The command palette (`Ctrl+K`) finds issues and Docs pages by meaning through the index of every
+  KB the user reads. It never lists or links a KB page.
 
-The palette adds the issues of a confident answer only. An answer that is not confident lists the
-least far issues, which would push the documents down. The palette merges the issues into its own
-issue groups: the open project's issues, and the other projects' groups. An issue found both by
-text and by meaning is listed once. The issues found by meaning come before the text matches unless
-an issue title found by text contains the query, or the query is an issue key. The palette shows its results once both searches have
-answered, so the order is set once.
+The palette adds the hits of a confident answer only. An answer that is not confident lists the
+least far sources, which would push the text matches down. The palette merges the hits into its
+own groups:
 
-Project documents are not indexed. The palette finds them by the words of their title and text,
-and lists first the documents whose title holds the whole query. The Docs group comes before the
-issue groups when a document title holds the query, no issue title does, and the palette puts no
-issue found by meaning first.
+- issues into the open project's issues and the other projects' groups;
+- Docs pages of the open project into its Docs group. The palette lists no Docs group for other
+  projects, so their Docs pages are left out.
+
+A source found both by text and by meaning is listed once. The palette finds Docs pages by text in
+the words of their title and content, and lists first the pages whose title holds the whole query.
+
+The group order is set by the first rule that applies:
+
+1. An issue title found by text contains the query, or the query is an issue key: the issues come
+   first, text matches before hits by meaning.
+2. The best hit by meaning is an issue: the issues come first, hits by meaning first.
+3. The best hit by meaning is a Docs page of the open project: the Docs group comes first, hits
+   by meaning first.
+4. A Docs page title found by text holds the query: the Docs group comes first.
+
+The palette shows its results once every search has answered, so the order is set once.
 
 Both places send a query once typing has paused for 500 ms, because each query calls the embedding
 server.
 
-An agent searches only its own run project and the KB, so `kb_search` never returns issues of a
-third project.
+An agent searches only its own run project and the KB, so `kb_search` never returns issues or Docs
+pages of a third project, and never a private Docs page.
 
 ## The Knowledge pages
 
@@ -302,7 +323,7 @@ changes were not saved. The KB is opened from the Knowledge item of the workspac
 - The switch, which only the owner changes.
 - The editor list, which only the owner changes.
 - Indexing status, while the KB is on: chunks, waiting and failed jobs, last error, whether the
-  embedding server answers. Reindex queues every page and issue of the workspace. Without a search
+  embedding server answers. Reindex queues every page, issue and Docs page of the workspace. Without a search
   index on the instance, one line says search is by keywords.
 
 **Upload.** On the reading page, an editor turns files of the company's own into KB pages.

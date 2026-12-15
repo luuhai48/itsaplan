@@ -8,27 +8,20 @@ import { useProjectFeatures } from '@/hooks/useProjectFeatures';
 import { useIssueSearchQuery, useOtherProjectIssueSearch } from '@/services/issues.service';
 import { issuePath } from '@/utils/paths';
 import { ISSUE_PREFIX } from '@/utils/commandFilter';
+import { mergeHits } from '@/utils/mergeHits';
 import CommandPaletteDocuments from './CommandPaletteDocuments';
 import CommandPaletteInitiatives from './CommandPaletteInitiatives';
 import CommandPaletteIssues from './CommandPaletteIssues';
 import CommandPaletteOtherIssues from './CommandPaletteOtherIssues';
 
-// Adds the extra issues to a group's text matches, each issue once: before them when the
-// extras are a clear match, after them otherwise.
-function merge<T extends { id: number }>(text: T[], extra: T[], extraFirst: boolean): T[] {
-  const [first, second] = extraFirst ? [extra, text] : [text, extra];
-  const seen = new Set(first.map((hit) => hit.id));
-  return [...first, ...second.filter((hit) => !seen.has(hit.id))];
-}
-
 // The server results for what the user types: the open project's issues, its
 // documents, the initiatives, then the issues of every other project. An edition adds
-// issues found another way (usePaletteExtras) to the issue groups; they come before the
-// text matches when they are a clear match and no issue title holds the query. The
-// documents come before the issues when a document title holds the query and neither of
-// those does. Nothing
-// below the searching row shows until both searches have answered, so the order is set
-// once and the selection does not jump. The palette
+// issues and documents found another way (usePaletteExtras) to their groups; when the
+// best of them is a clear match and no issue title holds the query, its group comes
+// first and its extra hits come before the text matches. Otherwise the documents come
+// before the issues when a document title holds the query and no issue title does.
+// Nothing below the searching row shows until every search has answered, so the order
+// is set once and the selection does not jump. The palette
 // mounts it afresh when the input goes from empty to text, so a search never shows
 // the hits of the one before. While the user types on, each group keeps its hits
 // until the next ones arrive, and until the first issues arrive one row says the
@@ -85,19 +78,26 @@ export default function CommandPaletteResults({
   const exactIssue = [...(search.data ?? []), ...others.hits].some(
     (hit) => hit.identifier.toLowerCase() === needle || hit.title.toLowerCase().includes(needle),
   );
-  const extraFirst = extras.confident && !exactIssue;
+  const extraDocuments = extras.documents.filter((doc) => doc.projectId === projectId);
+  // The palette lists the documents of the open project only, so another project's
+  // document cannot lead.
+  const leads =
+    exactIssue || (extras.leads === 'documents' && extraDocuments.length === 0)
+      ? null
+      : extras.leads;
+  const extraFirst = leads === 'issues';
   const titledDocument = (documents.data ?? []).some((doc) =>
     doc.title.toLowerCase().includes(needle),
   );
-  const documentsFirst = titledDocument && !exactIssue && !extraFirst;
+  const documentsFirst = leads === 'documents' || (titledDocument && !exactIssue && leads === null);
   const hits = issuesAnswered
-    ? merge(
+    ? mergeHits(
         search.data ?? [],
         extras.issues.filter((hit) => hit.projectId === projectId),
         extraFirst,
       )
     : [];
-  const otherHits = merge(
+  const otherHits = mergeHits(
     others.hits,
     allProjects ? extras.issues.filter((hit) => hit.projectId !== projectId) : [],
     extraFirst,
@@ -110,6 +110,8 @@ export default function CommandPaletteResults({
       query={term}
       enabled={term !== ''}
       shown={issuesAnswered}
+      extra={extraDocuments}
+      extraFirst={leads === 'documents'}
       onClose={onClose}
     />
   );

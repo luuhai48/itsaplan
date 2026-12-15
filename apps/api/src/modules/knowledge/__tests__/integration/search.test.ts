@@ -37,6 +37,8 @@ const server = Bun.serve({
         TOPICS.forEach((words, axis) => {
           if (words.some((word) => text.toLowerCase().includes(word))) embedding[axis] = 1;
         });
+        // "appendix" moves a text about 0.04 off its topic: within the spread, past the gap.
+        if (text.toLowerCase().includes('appendix')) embedding[TOPICS.length] = 0.3;
         return { index, embedding };
       }),
     });
@@ -155,7 +157,7 @@ describe.skipIf(!vectors)('knowledge search', () => {
     await ctx.api
       .projects({ projectKey: 'MKT' })
       .members.post({ userId: member.userId, role: 'member' });
-    const issues = member.client.knowledge({ workspaceId: ctx.workspaceId }).issues.search;
+    const issues = member.client.knowledge({ workspaceId: ctx.workspaceId })['palette-search'];
 
     const login = (await issues.get({ query: { q: 'Lỗi đăng nhập' } })).data!;
     expect(login.issues.map((hit) => hit.id)).toEqual([issue.id]);
@@ -222,10 +224,16 @@ describe.skipIf(!vectors)('knowledge search', () => {
     expect(issues.map((hit) => hit.id)).toEqual([visible.id]);
   });
 
-  it('gives an agent the knowledge base and the issues of its run project only', async () => {
+  it('gives an agent the knowledge base, and the issues and public documents of its run project', async () => {
     const ctx = await setup();
     const ops = await ctx.issueIn('OPS', 'Password reset broken', '');
     const mkt = await ctx.issueIn('MKT', 'Login page slow', '');
+    const mktDocs = ctx.api.projects({ projectKey: 'MKT' }).documents;
+    const publicDoc = (await mktDocs.post({ title: 'Login guide', content: 'Password.' })).data!;
+    await mktDocs.post({ title: 'Login secrets', content: 'Password.', isPrivate: true });
+    await ctx.api
+      .projects({ projectKey: 'OPS' })
+      .documents.post({ title: 'Ops login', content: 'Password.' });
     await drain();
     const agent = (
       await createAgent(ctx.api, 'MKT', { name: 'Bot', username: 'bot', kind: 'internal' })
@@ -259,6 +267,128 @@ describe.skipIf(!vectors)('knowledge search', () => {
     const issues = results.filter((hit) => hit.kind === 'issue');
     expect(issues.map((hit) => hit.id)).toEqual([mkt.id]);
     expect(issues.map((hit) => hit.id)).not.toContain(ops.id);
+    const docs = results.filter((hit) => hit.kind === 'doc');
+    expect(docs.map((hit) => hit.id)).toEqual([publicDoc.id]);
+  });
+
+  it('finds documents by meaning, with the private ones the person may open', async () => {
+    const ctx = await setup();
+    const docs = ctx.api.projects({ projectKey: 'MKT' }).documents;
+    const open = (await docs.post({ title: 'Sign-in guide', content: 'Reset a password.' })).data!;
+    const hidden = (
+      await docs.post({ title: 'Login secrets', content: 'Password vault.', isPrivate: true })
+    ).data!;
+    const shared = (
+      await docs.post({ title: 'Login runbook', content: 'Password policy.', isPrivate: true })
+    ).data!;
+    await ctx.api
+      .projects({ projectKey: 'OPS' })
+      .documents.post({ title: 'Ops login', content: 'Password rotation.' });
+    await drain();
+    const member = await ctx.join();
+    await ctx.api
+      .projects({ projectKey: 'MKT' })
+      .members.post({ userId: member.userId, role: 'member' });
+    await docs({ documentId: shared.id }).access.post({
+      version: shared.version,
+      isPrivate: true,
+      memberIds: [member.userId],
+    });
+    const search = (q: string) =>
+      member.client.knowledge({ workspaceId: ctx.workspaceId })['palette-search'].get({
+        query: { q },
+      });
+
+    const login = (await search('đăng nhập')).data!;
+    expect(login.documents.map((doc) => doc.id).sort()).toEqual([open.id, shared.id].sort());
+    expect(login.documents.find((doc) => doc.id === shared.id)).toMatchObject({
+      title: 'Login runbook',
+      isPrivate: true,
+      projectId: ctx.mkt.id,
+    });
+    expect(login.documents.map((doc) => doc.id)).not.toContain(hidden.id);
+
+    const owner = (
+      await ctx.api.knowledge({ workspaceId: ctx.workspaceId })['palette-search'].get({
+        query: { q: 'đăng nhập' },
+      })
+    ).data!;
+    expect(owner.documents.map((doc) => doc.id)).toContain(hidden.id);
+    expect(owner.documents).toHaveLength(4);
+    // The KB rail links pages and issues only.
+    const rail = (await ctx.kb.search.get({ query: { q: 'đăng nhập' } })).data!.hits;
+    expect(rail.some((hit) => hit.kind === 'doc')).toBe(false);
+
+    await ctx.api
+      .projects({ projectKey: 'MKT' })
+      .settings.patch({ features: { documents: false } });
+    expect((await search('đăng nhập')).data!.documents).toEqual([]);
+  });
+
+  it('is not confident when the nearest source is a document the person cannot open', async () => {
+    const ctx = await setup();
+    const docs = ctx.api.projects({ projectKey: 'MKT' }).documents;
+    await docs.post({ title: 'Renewals', content: 'Contract terms.', isPrivate: true });
+    const issue = await ctx.issueIn('MKT', 'Renewal appendix', '');
+    await drain();
+    const member = await ctx.join();
+    await ctx.api
+      .projects({ projectKey: 'MKT' })
+      .members.post({ userId: member.userId, role: 'member' });
+    const result = (
+      await member.client.knowledge({ workspaceId: ctx.workspaceId })['palette-search'].get({
+        query: { q: 'gia hạn hợp đồng' },
+      })
+    ).data!;
+    expect(result.documents).toEqual([]);
+    expect(result.issues.map((hit) => hit.id)).toEqual([issue.id]);
+    expect(result.confident).toBe(false);
+  });
+
+  it('finds a source by its title when its text is on another topic', async () => {
+    const ctx = await setup();
+    const doc = (
+      await ctx.api.projects({ projectKey: 'MKT' }).documents.post({
+        title: 'Renewals',
+        content: 'Kanban columns and OKR targets for the next quarter.',
+      })
+    ).data!;
+    await ctx.issueIn('MKT', 'Users cannot sign in', 'Wrong password error.');
+    await drain();
+    const result = (
+      await ctx.api.knowledge({ workspaceId: ctx.workspaceId })['palette-search'].get({
+        query: { q: 'gia hạn' },
+      })
+    ).data!;
+    expect(result).toMatchObject({ confident: true, firstKind: 'doc' });
+    expect(result.documents.map((hit) => hit.id)).toEqual([doc.id]);
+  });
+
+  it('shows the text of a source found by its title as the snippet', async () => {
+    const ctx = await setup();
+    await ctx.kb.pages.post({ title: 'Login', content: 'Kanban columns for the quarter.' });
+    await drain();
+    const hits = (await ctx.kb.search.get({ query: { q: 'đăng nhập' } })).data!.hits;
+    expect(hits[0]).toMatchObject({ title: 'Login', snippet: 'Kanban columns for the quarter.' });
+  });
+
+  it('says when the best hit by meaning is a document', async () => {
+    const ctx = await setup();
+    const doc = (
+      await ctx.api
+        .projects({ projectKey: 'MKT' })
+        .documents.post({ title: 'Renewals', content: 'Contract terms.' })
+    ).data!;
+    await ctx.issueIn('MKT', 'Dark mode', 'Add a dark theme.');
+    await drain();
+    const result = (
+      await ctx.api.knowledge({ workspaceId: ctx.workspaceId })['palette-search'].get({
+        query: { q: 'gia hạn hợp đồng' },
+      })
+    ).data!;
+    expect(result.documents.map((hit) => hit.id)).toEqual([doc.id]);
+    expect(result.issues).toEqual([]);
+    expect(result).toMatchObject({ confident: true, firstKind: 'doc' });
   });
 
   it('answers by keywords while the embedding server is down', async () => {

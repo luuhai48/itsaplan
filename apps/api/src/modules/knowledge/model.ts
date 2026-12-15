@@ -78,7 +78,7 @@ export const ArchivePageBody = t.Object({ archived: t.Boolean() });
 export const PageSearchResponse = t.Object({
   hits: t.Array(
     t.Object({
-      kind: t.Union([t.Literal('page'), t.Literal('issue')]),
+      kind: t.Union([t.Literal('page'), t.Literal('issue'), t.Literal('doc')]),
       id: t.Number(),
       title: t.String(),
       snippet: t.String(),
@@ -90,11 +90,21 @@ export const PageSearchResponse = t.Object({
   }),
 });
 
-export const IssueSearchResponse = t.Object({
+export const PaletteSearchResponse = t.Object({
   issues: t.Array(CrossProjectIssueHitResponse),
+  documents: t.Array(
+    t.Object({
+      id: t.Number(),
+      title: t.String(),
+      icon: t.Nullable(t.String()),
+      isPrivate: t.Boolean(),
+      projectId: t.Number(),
+    }),
+  ),
   confident: t.Boolean({
-    description: 'The best issue is a clear match by meaning, well ahead of the next one.',
+    description: 'The best hit is a clear match by meaning, well ahead of the next one.',
   }),
+  firstKind: t.Nullable(t.Union([t.Literal('issue'), t.Literal('doc')])),
 });
 
 export const IndexStatusResponse = t.Object({

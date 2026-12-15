@@ -3,18 +3,23 @@ import { db } from '@repo/db';
 import { sql } from 'drizzle-orm';
 import { embed } from './embed';
 
-// What a caller may find: the KB pages, and the issues of these projects.
+export type SourceKind = 'page' | 'issue' | 'doc';
+
+// What a caller may find: the KB pages, the issues of projectIds, and the documents of
+// docs.projectIds. Documents are public ones, and with docs.userId also the private ones that
+// person may open.
 export interface SearchScope {
   pages: boolean;
   projectIds: number[];
+  docs?: { projectIds: number[]; userId: string | null };
 }
 
 export interface SearchHit {
-  kind: 'page' | 'issue';
+  kind: SourceKind;
   id: number;
   title: string;
   snippet: string;
-  // An issue's key, such as MKT-42; null for a page.
+  // An issue's key, such as MKT-42; null for a page or a document.
   issueKey: string | null;
 }
 
@@ -26,7 +31,7 @@ export interface SearchResult {
 }
 
 interface Ranked {
-  source_kind: 'page' | 'issue';
+  source_kind: SourceKind;
   source_id: number;
   content: string;
 }
@@ -55,7 +60,7 @@ let lastEmbedError = 0;
 
 // Merges ranked chunk lists by Reciprocal Rank Fusion. A source counts with at most PER_SOURCE
 // chunks; its best chunk is its snippet. Returns the best RESULTS sources.
-function fuse(lists: Ranked[][]): { kind: 'page' | 'issue'; id: number; best: string }[] {
+function fuse(lists: Ranked[][]): { kind: SourceKind; id: number; best: string }[] {
   const chunks = new Map<string, { row: Ranked; score: number }>();
   for (const list of lists) {
     list.forEach((row, rank) => {
@@ -67,7 +72,7 @@ function fuse(lists: Ranked[][]): { kind: 'page' | 'issue'; id: number; best: st
   }
   const sources = new Map<
     string,
-    { kind: 'page' | 'issue'; id: number; best: string; score: number; used: number }
+    { kind: SourceKind; id: number; best: string; score: number; used: number }
   >();
   for (const { row, score } of [...chunks.values()].sort((a, b) => b.score - a.score)) {
     const key = `${row.source_kind}:${row.source_id}`;
@@ -103,14 +108,23 @@ export async function searchKnowledge(
   query: string,
   scope: SearchScope,
 ): Promise<SearchResult> {
-  if (!scope.pages && scope.projectIds.length === 0) return { hits: [], confident: false };
-  const pages = scope.pages ? vectors`source_kind = 'page' OR ` : vectors``;
-  const inScope =
-    scope.projectIds.length > 0
-      ? vectors`(${pages}(source_kind = 'issue' AND project_id IN ${vectors(scope.projectIds)}))`
-      : vectors`source_kind = 'page'`;
+  const docProjectIds = scope.docs?.projectIds ?? [];
+  const kinds = [
+    ...(scope.pages ? [vectors`source_kind = 'page'`] : []),
+    ...(scope.projectIds.length > 0
+      ? [vectors`(source_kind = 'issue' AND project_id IN ${vectors(scope.projectIds)})`]
+      : []),
+    ...(docProjectIds.length > 0
+      ? [vectors`(source_kind = 'doc' AND project_id IN ${vectors(docProjectIds)})`]
+      : []),
+  ];
+  if (kinds.length === 0) return { hits: [], confident: false };
+  const inScope = kinds.slice(1).reduce((all, kind) => vectors`${all} OR ${kind}`, kinds[0]!);
+  // The vector database holds no document access, so readHits drops the private documents the
+  // person may not open after ranking, and a search can return fewer hits than the limit.
 
   let byMeaning: Ranked[] = [];
+  let nearest: Ranked | undefined;
   let confident = false;
   try {
     const [vector] = await embed([query]);
@@ -118,9 +132,10 @@ export async function searchKnowledge(
       SELECT source_kind, source_id, content,
         embedding <=> ${`[${vector!.join(',')}]`}::vector AS distance
       FROM knowledge_chunk
-      WHERE workspace_id = ${workspaceId} AND ${inScope}
+      WHERE workspace_id = ${workspaceId} AND (${inScope})
       ORDER BY distance
       LIMIT ${CANDIDATES}`;
+    nearest = near[0];
     const best = near[0]?.distance ?? 0;
     byMeaning = near.filter((row) => row.distance <= best + SPREAD);
     const next = near.find(
@@ -138,7 +153,7 @@ export async function searchKnowledge(
   }
   const byWords: Ranked[] = await vectors`
     SELECT source_kind, source_id, content FROM knowledge_chunk
-    WHERE workspace_id = ${workspaceId} AND ${inScope} AND ${query} <% content
+    WHERE workspace_id = ${workspaceId} AND (${inScope}) AND ${query} <% content
       AND word_similarity(${query}, content) >= ${WORD_SIMILARITY}
     ORDER BY word_similarity(${query}, content) DESC
     LIMIT ${CANDIDATES}`;
@@ -159,7 +174,25 @@ export async function searchKnowledge(
     ),
     ...fused.filter((hit) => !isNamed(hit)),
   ].slice(0, RESULTS);
-  return { hits: await readHits(workspaceId, top, scope), confident };
+  await withText(vectors, top);
+  const hits = await readHits(workspaceId, top, scope);
+  // The nearest source may be one the person cannot open, such as a private document; the
+  // answer is then not confident, whatever is left.
+  const shown = hits[0]?.kind === nearest?.source_kind && hits[0]?.id === nearest?.source_id;
+  return { hits, confident: confident && shown };
+}
+
+// A source found by its title chunk shows the start of its text: its first chunk after the title.
+async function withText(vectors: SQL, top: { kind: SourceKind; id: number; best: string }[]) {
+  const bare = top.filter((hit) => !hit.best.includes('\n\n'));
+  if (bare.length === 0) return;
+  const rows: Ranked[] = await vectors`
+    SELECT source_kind, source_id, content FROM knowledge_chunk
+    WHERE chunk_index = 1 AND source_id IN ${vectors(bare.map((hit) => hit.id))}`;
+  for (const row of rows) {
+    const hit = bare.find((h) => h.kind === row.source_kind && h.id === row.source_id);
+    if (hit) hit.best = row.content;
+  }
 }
 
 // The issues a query names by key, such as MKT-42, within the projects of the scope.
@@ -176,15 +209,25 @@ async function issuesByKey(query: string, projectIds: number[]): Promise<number[
   return rows.map((row) => row.id);
 }
 
+// The documents a person may open, the rule of the Docs list (documentVisibleTo); public ones only
+// without a person.
+function docVisible(userId: string | null) {
+  if (userId === null) return sql`NOT d.is_private`;
+  return sql`(NOT d.is_private OR d.owner_user_id = ${userId} OR EXISTS (
+    SELECT 1 FROM project_document_member m WHERE m.document_id = d.id AND m.user_id = ${userId}))`;
+}
+
 // Reads the title and key of each hit from the main database, and drops a source archived or
 // deleted since it was indexed, or out of scope by now.
 async function readHits(
   workspaceId: number,
-  top: { kind: 'page' | 'issue'; id: number; best: string }[],
+  top: { kind: SourceKind; id: number; best: string }[],
   scope: SearchScope,
 ): Promise<SearchHit[]> {
   const pageIds = scope.pages ? top.filter((hit) => hit.kind === 'page').map((hit) => hit.id) : [];
   const issueIds = top.filter((hit) => hit.kind === 'issue').map((hit) => hit.id);
+  const docIds = top.filter((hit) => hit.kind === 'doc').map((hit) => hit.id);
+  const docProjectIds = scope.docs?.projectIds ?? [];
   const ids = (list: number[]) =>
     sql.join(
       list.map((id) => sql`${id}`),
@@ -204,9 +247,19 @@ async function readHits(
           FROM issue i JOIN project p ON p.id = i.project_id
           WHERE i.id IN (${ids(issueIds)}) AND i.archived_at IS NULL AND p.archived_at IS NULL
             AND i.project_id IN (${ids(scope.projectIds)})`);
+  const docs =
+    docIds.length === 0 || docProjectIds.length === 0
+      ? []
+      : await db.execute<{ id: number; title: string }>(sql`
+          SELECT d.id, d.title
+          FROM project_document d JOIN project p ON p.id = d.project_id
+          WHERE d.id IN (${ids(docIds)}) AND d.archived_at IS NULL AND p.archived_at IS NULL
+            AND d.project_id IN (${ids(docProjectIds)})
+            AND ${docVisible(scope.docs!.userId)}`);
   const found = new Map<string, { title: string; key: string | null }>([
     ...pages.map((row) => [`page:${row.id}`, { title: row.title, key: null }] as const),
     ...issues.map((row) => [`issue:${row.id}`, { title: row.title, key: row.key }] as const),
+    ...docs.map((row) => [`doc:${row.id}`, { title: row.title, key: null }] as const),
   ]);
   return top.flatMap((hit) => {
     const source = found.get(`${hit.kind}:${hit.id}`);

@@ -5,12 +5,13 @@ import { embed, embeddingUrl } from './embed';
 
 const CHECK_TIMEOUT_MS = 5_000;
 
-// The jobs of a workspace's sources: its pages, and the issues of its projects.
+// The jobs of a workspace's sources: its pages, and the issues and documents of its projects.
 const workspaceJobs = (workspaceId: number) => sql`
   FROM knowledge_job j
   LEFT JOIN knowledge_page kp ON j.source_kind = 'page' AND kp.id = j.source_id
   LEFT JOIN issue i ON j.source_kind = 'issue' AND i.id = j.source_id
-  LEFT JOIN project p ON p.id = i.project_id
+  LEFT JOIN project_document d ON j.source_kind = 'doc' AND d.id = j.source_id
+  LEFT JOIN project p ON p.id = coalesce(i.project_id, d.project_id)
   LEFT JOIN team t ON t.id = p.team_id
   WHERE coalesce(kp.workspace_id, t.workspace_id) = ${workspaceId}`;
 
@@ -50,8 +51,8 @@ export async function indexStatus(workspaceId: number) {
   };
 }
 
-// Queues every page and issue of the workspace. A source that is not indexed, as a page of a KB
-// that is off, loses its chunks when its job runs.
+// Queues every page, issue and document of the workspace. A source that is not indexed, as a page
+// of a KB that is off, loses its chunks when its job runs.
 export async function reindexWorkspace(workspaceId: number): Promise<void> {
   await db.execute(sql`
     SELECT queue_knowledge_job('page',
@@ -60,6 +61,12 @@ export async function reindexWorkspace(workspaceId: number): Promise<void> {
     SELECT queue_knowledge_job('issue', ARRAY(
       SELECT i.id FROM issue i
       JOIN project p ON p.id = i.project_id
+      JOIN team t ON t.id = p.team_id
+      WHERE t.workspace_id = ${workspaceId}))`);
+  await db.execute(sql`
+    SELECT queue_knowledge_job('doc', ARRAY(
+      SELECT d.id FROM project_document d
+      JOIN project p ON p.id = d.project_id
       JOIN team t ON t.id = p.team_id
       WHERE t.workspace_id = ${workspaceId}))`);
 }

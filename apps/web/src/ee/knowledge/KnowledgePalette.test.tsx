@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { NextIntlClientProvider } from 'next-intl';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { JSDOM } from 'jsdom';
+import { ShellCtx, type ShellContext } from '@/context/shellContext';
 import palette from '../../../messages/en/palette.json';
 import common from '../../../messages/en/common.json';
 import documents from '../../../messages/en/documents.json';
@@ -77,7 +78,13 @@ let initiativeHits: unknown[];
 let currentHits: unknown[];
 let held: Promise<void> | null;
 let heldCurrent: Promise<void> | null;
-let knowledge: { issues: unknown[]; confident: boolean };
+let knowledge: {
+  issues: unknown[];
+  documents: unknown[];
+  confident: boolean;
+  firstKind: 'issue' | 'doc' | null;
+};
+let documentHits: unknown[];
 let heldKnowledge: Promise<void> | null;
 let originalGlobalDescriptors: Map<string, PropertyDescriptor | undefined>;
 
@@ -96,8 +103,18 @@ async function settle(ms = 0) {
   await act(async () => new Promise((resolve) => setTimeout(resolve, ms)));
 }
 
-async function render(project: { key: string; id: number } | null) {
+// `withDocuments` opens the project with Docs on, as a member who reads them.
+async function render(project: { key: string; id: number } | null, withDocuments = false) {
   const { default: CommandPalette } = await import('@/components/layout/CommandPalette');
+  const shell = withDocuments
+    ? ({
+        project: {
+          project: { id: project!.id, ref: project!.key, documentsEnabled: true },
+          viewer: { role: 'owner' },
+          permissions: {},
+        },
+      } as unknown as ShellContext)
+    : null;
   await act(async () =>
     root.render(
       <AppRouterContext.Provider value={{ push() {}, prefetch() {} } as never}>
@@ -107,14 +124,16 @@ async function render(project: { key: string; id: number } | null) {
             messages={{ ...cloudMessages, palette, common, documents }}
             timeZone="UTC"
           >
-            <CommandPalette
-              open
-              onOpenChange={() => {}}
-              sections={[]}
-              currentProjectKey={project?.key ?? null}
-              currentProjectId={project?.id ?? null}
-              onOpenIssue={() => {}}
-            />
+            <ShellCtx.Provider value={shell}>
+              <CommandPalette
+                open
+                onOpenChange={() => {}}
+                sections={[]}
+                currentProjectKey={project?.key ?? null}
+                currentProjectId={project?.id ?? null}
+                onOpenIssue={() => {}}
+              />
+            </ShellCtx.Provider>
           </NextIntlClientProvider>
         </QueryClientProvider>
       </AppRouterContext.Provider>,
@@ -158,7 +177,8 @@ beforeEach(async () => {
   initiativeHits = [];
   currentHits = [currentHit];
   heldKnowledge = null;
-  knowledge = { issues: [], confident: false };
+  knowledge = { issues: [], documents: [], confident: false, firstKind: null };
+  documentHits = [];
   Object.defineProperties(globalThis, {
     getComputedStyle: { configurable: true, value: dom.window.getComputedStyle.bind(dom.window) },
     requestAnimationFrame: {
@@ -182,7 +202,7 @@ beforeEach(async () => {
       value: async (input: string | URL) => {
         const url = new URL(String(input));
         requests.push(url);
-        if (url.pathname === '/knowledge/2/issues/search') {
+        if (url.pathname === '/knowledge/2/palette-search') {
           await heldKnowledge;
           return Response.json(knowledge);
         }
@@ -195,6 +215,7 @@ beforeEach(async () => {
           return Response.json(currentHits);
         }
         if (url.pathname === '/initiatives/search') return Response.json(initiativeHits);
+        if (url.pathname.endsWith('/documents')) return Response.json(documentHits);
         return Response.json(null);
       },
     },
@@ -249,7 +270,7 @@ const otherDrift = {
 
 describe('CommandPalette search by meaning', () => {
   it('puts a clear match first in the issue groups, with no group of its own', async () => {
-    knowledge = { issues: [drift, otherDrift], confident: true };
+    knowledge = { ...knowledge, issues: [drift, otherDrift], confident: true, firstKind: 'issue' };
     await render({ key: 'eng.MKT', id: 1 });
     await search('giờ bị lệch');
     assert.deepEqual(headings(), ['Issues', 'Engineering / OperationsOPS']);
@@ -258,25 +279,90 @@ describe('CommandPalette search by meaning', () => {
   });
 
   it('lists an issue found both ways once', async () => {
-    knowledge = { issues: [{ ...drift, ...currentHit }], confident: true };
+    knowledge = {
+      ...knowledge,
+      issues: [{ ...drift, ...currentHit }],
+      confident: true,
+      firstKind: 'issue',
+    };
     await render({ key: 'eng.MKT', id: 1 });
     await search('the plan for going live');
     assert.deepEqual(issueRows(), ['Launch planMKT-1']);
   });
 
   it('keeps the text matches first when an issue title holds the query', async () => {
-    knowledge = { issues: [drift], confident: true };
+    knowledge = { ...knowledge, issues: [drift], confident: true, firstKind: 'issue' };
     await render({ key: 'eng.MKT', id: 1 });
     await search('launch');
     assert.deepEqual(issueRows(), ['Launch planMKT-1', 'Daily totals use UTCMKT-32']);
   });
 
   it('adds nothing when the match by meaning is not clear', async () => {
-    knowledge = { issues: [drift, otherDrift], confident: false };
+    knowledge = { ...knowledge, issues: [drift, otherDrift], firstKind: 'issue' };
     await render({ key: 'eng.MKT', id: 1 });
     await search('giờ bị lệch');
     assert.deepEqual(issueRows(), ['Launch planMKT-1']);
     assert.deepEqual(otherRows(), ['Launch runbookOPS-1']);
+  });
+
+  const doc = (id: number, title: string) => ({
+    id,
+    title,
+    icon: null,
+    parentId: null,
+    position: id,
+    isPrivate: false,
+    isFavorite: false,
+  });
+  const documentRows = () =>
+    [...document.querySelectorAll('[cmdk-item][data-value^="document-hit:"]')].map(
+      (el) => el.textContent,
+    );
+
+  it('puts the documents first when a document of the open project is the clear match', async () => {
+    documentHits = [doc(2, 'Engineering handbook')];
+    knowledge = {
+      ...knowledge,
+      issues: [drift],
+      documents: [
+        { ...doc(7, 'Release process'), projectId: 1 },
+        { ...doc(8, 'Ops'), projectId: 2 },
+      ],
+      confident: true,
+      firstKind: 'doc',
+    };
+    await render({ key: 'eng.MKT', id: 1 }, true);
+    await search('cách phát hành');
+    assert.deepEqual(headings(), ['Docs', 'Issues', 'Engineering / OperationsOPS']);
+    assert.deepEqual(documentRows(), ['Release process', 'Engineering handbook']);
+    assert.deepEqual(issueRows(), ['Launch planMKT-1', 'Daily totals use UTCMKT-32']);
+  });
+
+  it('keeps the issues first when the clear document match is of another project', async () => {
+    documentHits = [doc(2, 'Engineering handbook')];
+    knowledge = {
+      ...knowledge,
+      documents: [{ ...doc(8, 'Ops'), projectId: 2 }],
+      confident: true,
+      firstKind: 'doc',
+    };
+    await render({ key: 'eng.MKT', id: 1 }, true);
+    await search('cách phát hành');
+    assert.deepEqual(headings(), ['Issues', 'Docs', 'Engineering / OperationsOPS']);
+    assert.deepEqual(documentRows(), ['Engineering handbook']);
+  });
+
+  it('keeps the issues first when an issue title holds the query', async () => {
+    knowledge = {
+      ...knowledge,
+      documents: [{ ...doc(7, 'Release process'), projectId: 1 }],
+      confident: true,
+      firstKind: 'doc',
+    };
+    await render({ key: 'eng.MKT', id: 1 }, true);
+    await search('launch');
+    assert.deepEqual(headings(), ['Issues', 'Docs', 'Engineering / OperationsOPS']);
+    assert.deepEqual(documentRows(), ['Release process']);
   });
 
   it('shows only the searching row until the search by meaning answers', async () => {

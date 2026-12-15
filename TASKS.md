@@ -39,7 +39,7 @@ the upstream README; each feature is written here from scratch.
 ### AI in the tracker
 
 - [ ] Triage on create: an agent suggests the type, labels, priority, assignee and a possible duplicate of a new issue; a person accepts with one click, or the agent applies them itself where the project allows it
-- [ ] Duplicate detection: similar open issues are shown while a new one is typed. Keyword search first, semantic search once it exists
+- [ ] Duplicate detection: similar open issues are shown while a new one is typed, through search by meaning (`searchForPalette` in `modules/knowledge/search.ts`)
 - [ ] Write the issue: a rough line becomes a full issue in the project's template: steps, expected and actual result, acceptance criteria
 - [ ] Split an issue: an agent proposes subtasks with estimates; the person approves the list before they are created
 - [x] Thread summary (`modules/issue-summary`, `ee/thread-summary`): an "AI summary" section on an issue with 3 or more comments; one model call with no tools through `askModel`, by the first of the team's default agents with an AI provider, then any internal agent in the project. Counted in analytics as trigger `summary` and refused like a run over budget
@@ -66,11 +66,12 @@ Workspace knowledge base (KB), spec in `docs/dev/knowledge-base.md`:
 - [ ] Upload: a PDF, Office file or archive converts to pages; a match of the pattern check marks it "needs review"
 - [x] Vector database (`vectordb`, pgvector) in the compose files, the Helm chart, development setup and tests. The api creates `knowledge_chunk` on start (`modules/knowledge/vector`). Plan: [docs/plans/kb-vector-database.md](docs/plans/kb-vector-database.md)
 - [x] Indexing: triggers, queue and the api job that embeds changed pages and issues. Plan: [docs/plans/kb-indexing.md](docs/plans/kb-indexing.md)
-- [x] Search by meaning: `kb_search` on vectors, the search box on the reading page, indexing status. Plan: [docs/plans/kb-search.md](docs/plans/kb-search.md)
-- [ ] Measure on real data: time of the first full index, answers to 20 real questions
+- [x] Search by meaning: `kb_search` on vectors, the search box on the reading page, indexing status, issues by meaning in the command palette. Plan: [docs/plans/kb-search.md](docs/plans/kb-search.md)
+- [ ] Measure on real data: time of the first full index (devhub: 11 sources in about 11 s, too few to judge), answers to 20 real questions, and the search thresholds again with Docs pages indexed
+- [x] Docs by meaning: index project documents and find them in the command palette and `kb_search`. Plan: [docs/plans/kb-docs-search.md](docs/plans/kb-docs-search.md)
 - [x] A status or event run reads and writes the KB only as far as the person who started the first run of its chain may
 
-- [ ] Semantic search over issues, comments, Docs and notes by meaning. Needs pgvector: a Postgres image with it in every compose file and the Helm chart. A worker job embeds what changed; the embedding provider is set in god mode. Today agents find content by keywords only: issues with typo tolerance, Docs by substring, notes not at all
+- [ ] Search by meaning over comments and notes. KB pages, issues and Docs are covered by the KB steps above (`vectordb`, the indexing job, `EMBEDDING_URL`)
 - [ ] Ask the project: a question is answered from Docs, issues, comments and notes, with links to the sources. An internal agent gets one `search_knowledge` tool over the projects it works in. After semantic search
 - [ ] Docs from issues: release notes or a changelog page from the issues closed in a cycle or release
 - [ ] Meeting notes to issues: pasted notes or a transcript become issues, assigned to the people the agent recognises

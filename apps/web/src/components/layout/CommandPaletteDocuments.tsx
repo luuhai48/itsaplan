@@ -7,20 +7,27 @@ import { useProjectFeatures } from '@/hooks/useProjectFeatures';
 import { useRecentDocuments } from '@/hooks/useDocumentNavigation';
 import { documentPath } from '@/utils/paths';
 import { DOCUMENT_PREFIX } from '@/utils/commandFilter';
+import { mergeHits } from '@/utils/mergeHits';
+import type { PaletteDocument } from '@/ce/usePaletteExtras';
 import { CommandGroup, CommandItem, CommandSeparator } from '@/components/ui/command';
 
-// `shown` false still loads the documents, so they appear the moment it turns true.
+// `shown` false still loads the documents, so they appear the moment it turns true. `extra`
+// holds documents of the open project found another way, merged into the text matches.
 export default function CommandPaletteDocuments({
   projectKey,
   query,
   enabled,
   shown = true,
+  extra = [],
+  extraFirst = false,
   onClose,
 }: {
   projectKey: string | null;
   query: string;
   enabled: boolean;
   shown?: boolean;
+  extra?: PaletteDocument[];
+  extraFirst?: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations('documents');
@@ -32,8 +39,8 @@ export default function CommandPaletteDocuments({
   const result = useDocumentsQuery(projectKey, query, false, enabled && allowed, true);
   if (!enabled || !shown || !allowed || !projectKey) return null;
   const documents = result.data ?? [];
-  const hits = query
-    ? documents.slice(0, 12)
+  const hits: Pick<PaletteDocument, 'id' | 'title' | 'icon' | 'isPrivate'>[] = query
+    ? mergeHits<PaletteDocument>(documents, extra, extraFirst).slice(0, 12)
     : documents
         .filter((item) => recent.ids.includes(item.id) || item.isFavorite)
         .sort((a, b) => {

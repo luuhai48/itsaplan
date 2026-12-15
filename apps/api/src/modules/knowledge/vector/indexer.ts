@@ -5,7 +5,7 @@ import { chunkText } from './chunk';
 import { embed } from './embed';
 import { ensureVectorSchema } from './schema';
 
-type SourceKind = 'page' | 'issue';
+type SourceKind = 'page' | 'issue' | 'doc';
 
 interface Job {
   sourceKind: SourceKind;
@@ -53,25 +53,35 @@ async function claimJobs(): Promise<Job[]> {
   }));
 }
 
-// The text to index, or null when the source is gone or not indexed: an archived page or issue,
-// an issue of an archived project, or a workspace whose knowledge base is off.
+const SOURCE_QUERIES = {
+  page: (id: number) => sql`
+    SELECT p.workspace_id AS "workspaceId", NULL::int AS "projectId", p.title, p.content AS text
+    FROM knowledge_page p
+    JOIN workspace_knowledge wk ON wk.workspace_id = p.workspace_id AND wk.enabled
+    WHERE p.id = ${id} AND p.archived_at IS NULL`,
+  issue: (id: number) => sql`
+    SELECT t.workspace_id AS "workspaceId", i.project_id AS "projectId",
+      i.title, i.description AS text
+    FROM issue i
+    JOIN project pr ON pr.id = i.project_id AND pr.archived_at IS NULL
+    JOIN team t ON t.id = pr.team_id
+    JOIN workspace_knowledge wk ON wk.workspace_id = t.workspace_id AND wk.enabled
+    WHERE i.id = ${id} AND i.archived_at IS NULL`,
+  doc: (id: number) => sql`
+    SELECT t.workspace_id AS "workspaceId", d.project_id AS "projectId",
+      d.title, d.content AS text
+    FROM project_document d
+    JOIN project pr ON pr.id = d.project_id AND pr.archived_at IS NULL
+    JOIN team t ON t.id = pr.team_id
+    JOIN workspace_knowledge wk ON wk.workspace_id = t.workspace_id AND wk.enabled
+    WHERE d.id = ${id} AND d.archived_at IS NULL`,
+};
+
+// The text to index, or null when the source is gone or not indexed: an archived source, an
+// issue or document of an archived project, or a workspace whose knowledge base is off. Who may
+// read a document is checked when searching, so a private one is indexed too.
 async function readSource(kind: SourceKind, id: number): Promise<Source | null> {
-  const [row] =
-    kind === 'page'
-      ? await db.execute<Source>(sql`
-          SELECT p.workspace_id AS "workspaceId", NULL::int AS "projectId",
-            p.title, p.content AS text
-          FROM knowledge_page p
-          JOIN workspace_knowledge wk ON wk.workspace_id = p.workspace_id AND wk.enabled
-          WHERE p.id = ${id} AND p.archived_at IS NULL`)
-      : await db.execute<Source>(sql`
-          SELECT t.workspace_id AS "workspaceId", i.project_id AS "projectId",
-            i.title, i.description AS text
-          FROM issue i
-          JOIN project pr ON pr.id = i.project_id AND pr.archived_at IS NULL
-          JOIN team t ON t.id = pr.team_id
-          JOIN workspace_knowledge wk ON wk.workspace_id = t.workspace_id AND wk.enabled
-          WHERE i.id = ${id} AND i.archived_at IS NULL`);
+  const [row] = await db.execute<Source>(SOURCE_QUERIES[kind](id));
   return row ?? null;
 }
 
@@ -146,7 +156,7 @@ export async function indexDueJobs(vectors: SQL): Promise<number> {
   return jobs.length;
 }
 
-// Queues every page and issue the index covers, after the vector schema was created or dropped.
+// Queues every source the index covers, after the vector schema was created or dropped.
 export async function queueAll(): Promise<void> {
   await db.execute(sql`
     SELECT queue_knowledge_job('page', ARRAY(
@@ -158,7 +168,19 @@ export async function queueAll(): Promise<void> {
       JOIN project pr ON pr.id = i.project_id
       JOIN team t ON t.id = pr.team_id
       JOIN workspace_knowledge wk ON wk.workspace_id = t.workspace_id AND wk.enabled))`);
+  await db.execute(sql`
+    SELECT queue_knowledge_job('doc', ARRAY(
+      SELECT d.id FROM project_document d
+      JOIN project pr ON pr.id = d.project_id
+      JOIN team t ON t.id = pr.team_id
+      JOIN workspace_knowledge wk ON wk.workspace_id = t.workspace_id AND wk.enabled))`);
 }
+
+const SOURCE_TABLES = {
+  page: sql`knowledge_page`,
+  issue: sql`issue`,
+  doc: sql`project_document`,
+};
 
 const SWEEP_BATCH = 1_000;
 
@@ -166,10 +188,10 @@ const SWEEP_BATCH = 1_000;
 // a database restore.
 export async function sweepOrphans(vectors: SQL): Promise<number> {
   let removed = 0;
-  for (const kind of ['page', 'issue'] as const) {
+  for (const kind of ['page', 'issue', 'doc'] as const) {
     const rows: { source_id: number }[] = await vectors`
       SELECT DISTINCT source_id FROM knowledge_chunk WHERE source_kind = ${kind}`;
-    const table = kind === 'page' ? sql`knowledge_page` : sql`issue`;
+    const table = SOURCE_TABLES[kind];
     for (let i = 0; i < rows.length; i += SWEEP_BATCH) {
       const ids = rows.slice(i, i + SWEEP_BATCH).map((row) => row.source_id);
       const list = sql.join(

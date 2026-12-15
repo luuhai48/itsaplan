@@ -2,7 +2,7 @@ import type { SQL } from 'bun';
 import { DIMENSIONS } from './embed';
 
 // Raise it with any change below. The table is then dropped and every source is indexed again.
-export const VECTOR_SCHEMA_VERSION = 1;
+export const VECTOR_SCHEMA_VERSION = 3;
 
 // Any fixed key, so replicas that start together create the schema once.
 const LOCK_KEY = 4_270_311;
@@ -24,7 +24,7 @@ export async function ensureVectorSchema(sql: SQL): Promise<boolean> {
         id bigserial primary key,
         workspace_id integer not null,
         project_id integer,
-        source_kind text not null check (source_kind in ('page', 'issue')),
+        source_kind text not null check (source_kind in ('page', 'issue', 'doc')),
         source_id integer not null,
         chunk_index integer not null,
         content text not null,

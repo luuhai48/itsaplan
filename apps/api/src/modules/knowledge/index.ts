@@ -18,7 +18,7 @@ import {
   ArchivePageBody,
   CreatePageBody,
   IndexStatusResponse,
-  IssueSearchResponse,
+  PaletteSearchResponse,
   KnowledgeEditorsBody,
   KnowledgeEnabledBody,
   KnowledgeSettingsResponse,
@@ -34,7 +34,7 @@ import {
   pageParams,
   revisionParams,
 } from './model';
-import { personScope, search, searchIssuesByMeaning } from './search';
+import { personScope, search, searchForPalette } from './search';
 import { indexStatus, reindexWorkspace } from './vector/status';
 import {
   createPage,
@@ -211,20 +211,20 @@ export const knowledgeRoutes = new Elysia({
   )
 
   .get(
-    '/knowledge/:workspaceId/issues/search',
+    '/knowledge/:workspaceId/palette-search',
     async ({ params, user, query }) => {
       const userId = await reach(params.workspaceId, user);
-      return searchIssuesByMeaning(params.workspaceId, query.q, userId);
+      return searchForPalette(params.workspaceId, query.q, userId);
     },
     {
       params: workspaceParams,
       query: PageSearchQuery,
-      response: { 200: IssueSearchResponse, ...commonErrors },
+      response: { 200: PaletteSearchResponse, ...commonErrors },
       detail: {
-        summary: 'Search issues by meaning',
+        summary: 'Search issues and documents by meaning',
         description:
-          'The issues of the workspace the caller reads, found through the knowledge base ' +
-          'index. No pages.',
+          'The issues and documents of the workspace the caller may open, found through the ' +
+          'knowledge base index. No pages.',
       },
     },
   )

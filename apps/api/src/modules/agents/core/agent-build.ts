@@ -17,6 +17,8 @@ export interface AgentWork {
   runId?: number;
   trigger?: AgentRunTrigger;
   issueId?: number | null;
+  // The message the agent answers, as the model receives it.
+  prompt: string;
   // The person the work is for, as the run initiator gives it; null for the project's own work.
   userId: string | null;
   // Tools for the routes tagged mcpTool() under these names, bound to the agent's project

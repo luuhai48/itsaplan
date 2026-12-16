@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'bun:test';
 import {
+  chatPreamble,
   framePrompt,
   linksPreamble,
   projectPreamble,
@@ -122,5 +123,34 @@ describe('linksPreamble', () => {
 
   it('adds nothing for an agent in no project', () => {
     expect(linksPreamble([])).toBe('');
+  });
+
+  it('names only the pages the agent can create or change', () => {
+    const text = linksPreamble([{ key: 'MKT', ref: 'acme.MKT' }], new Set(['create_document']));
+    expect(text).toContain('/acme/MKT/docs/<id>');
+    expect(text).not.toContain('initiatives');
+    expect(text).toContain('KEY-123');
+  });
+
+  it('names no page for an agent that creates none', () => {
+    const text = linksPreamble([{ key: 'MKT', ref: 'acme.MKT' }], new Set());
+    expect(text).toContain('KEY-123');
+    expect(text).not.toContain('/acme/MKT');
+  });
+});
+
+describe('chatPreamble', () => {
+  const project = { key: 'MKT', ref: 'acme.MKT' };
+  const marker = '[file: "a.csv" (attachment id: 7e01be81-0000-4000-8000-000000000000)]';
+  const tools = new Set(['create_chart', 'read_chat_attachment']);
+
+  it('explains charts only to an agent that can draw one', () => {
+    expect(chatPreamble(project, tools, 'hi')).toContain('## Charts');
+    expect(chatPreamble(project, new Set(), 'hi')).not.toContain('## Charts');
+  });
+
+  it('explains attached files only for a message that attaches one', () => {
+    expect(chatPreamble(project, tools, 'hi')).not.toContain('## Attached files');
+    expect(chatPreamble(project, tools, `see ${marker}`)).toContain('## Attached files');
   });
 });

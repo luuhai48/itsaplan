@@ -138,6 +138,7 @@ describe('agent build extension', () => {
         trigger: 'delegation',
         issueId: issue.id,
         userId: null,
+        prompt: expect.stringContaining('has been delegated to you'),
       },
     ]);
     expect(systemSent()).toContain('Follow the house rules.');
@@ -167,6 +168,7 @@ describe('agent build extension', () => {
         trigger: undefined,
         issueId: undefined,
         userId: owner.userId,
+        prompt: 'hello',
       },
     ]);
   });

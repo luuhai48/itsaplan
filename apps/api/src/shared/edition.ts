@@ -41,7 +41,7 @@ export function applyEdition(): void {
   setExtraIntegrations([exaIntegration(), httpServiceIntegration()]);
   setToolSource(httpToolSource);
   setRunRefusal(budgetRefusal);
-  setAgentBuild(async (config, work) => withToolSearch(await withKnowledge(config, work)));
+  setAgentBuild(async (config, work) => withToolSearch(await withKnowledge(config, work), work));
   installWorkflowTriggers();
   installMattermostPosts();
   installAgentBots();

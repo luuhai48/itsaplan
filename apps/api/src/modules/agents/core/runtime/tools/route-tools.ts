@@ -49,23 +49,40 @@ export function setToolCallRefusal(next = refuseNoCall): void {
   toolCallRefusal = next;
 }
 
-// Mastra accepts a JSON Schema wrapped in the ai-sdk schema protocol: an object
-// carrying Symbol.for("vercel.ai.schema") alongside the raw schema. The symbol comes
-// from the global registry, which is what lets an object built here be recognised by
-// the ai-sdk copy bundled inside Mastra. Passing the route's schema through
-// unconverted leaves the route's TypeBox definition as the only validator (`validate`
-// is undefined, so nothing is checked before dispatch) — invalid model input reaches
-// the route and comes back as its normal 400, which the model reads and retries.
-// The cast is the seam between the two: Mastra accepts this object at runtime but
-// types inputSchema as a Zod schema, and the arguments are a JSON object either way.
-const AI_SDK_SCHEMA = Symbol.for('vercel.ai.schema');
+// Whether a field of the route's schema accepts null.
+function takesNull(field: unknown): boolean {
+  if (typeof field !== 'object' || field === null) return false;
+  const { nullable, type, anyOf } = field as Record<string, unknown>;
+  if (nullable === true || type === 'null') return true;
+  return Array.isArray(anyOf) && anyOf.some(takesNull);
+}
 
+// The route's schema goes to Mastra as a Standard Schema that hands back the JSON Schema as it
+// is, so Mastra adds no `$schema` to it. Validation passes every value: the route's TypeBox
+// definition is the only validator, and invalid model input comes back as the route's normal
+// 400, which the model reads and retries. Only a null in an optional field that does not take
+// null is dropped first, as a model used to strict schemas sends one for a field it leaves out.
+// The cast is the seam between the two: Mastra accepts this object at runtime but types
+// inputSchema as a Zod schema, and the arguments are a JSON object either way.
 function jsonSchemaInput(schema: McpInputSchema): z.ZodType<Record<string, unknown>> {
+  const jsonSchema = collapseNumericSchema(schema) as McpInputSchema;
+  const required = new Set(jsonSchema.required);
   return {
-    [AI_SDK_SCHEMA]: true,
-    _type: undefined,
-    jsonSchema: collapseNumericSchema(schema),
-    validate: undefined,
+    '~standard': {
+      version: 1,
+      vendor: 'itsaplan',
+      validate: (value: unknown) => {
+        if (typeof value !== 'object' || value === null) return { value };
+        const args = { ...(value as Record<string, unknown>) };
+        for (const [name, arg] of Object.entries(args)) {
+          if (arg === null && !required.has(name) && !takesNull(jsonSchema.properties[name])) {
+            delete args[name];
+          }
+        }
+        return { value: args };
+      },
+      jsonSchema: { input: () => jsonSchema, output: () => jsonSchema },
+    },
   } as unknown as z.ZodType<Record<string, unknown>>;
 }
 
@@ -167,6 +184,10 @@ function buildOne(
     id: route.name,
     description: overrides?.description ?? route.description,
     inputSchema: jsonSchemaInput(schema),
+    // Not strict: for an OpenAI-compatible model Mastra otherwise rewrites the schema for
+    // OpenAI's strict mode (every field required, nullable and described twice), which
+    // doubles its size, and still sends the tool without strict.
+    strict: false,
     toModelOutput: route.images ? imageModelOutput : undefined,
     execute: async (input) => {
       const args: Record<string, unknown> = { ...input };

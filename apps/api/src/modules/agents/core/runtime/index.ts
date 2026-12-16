@@ -25,7 +25,7 @@ import { toolArgsText, toolText } from '../../chat-parts';
 import { recordContextUsage, type ContextUsage } from '../../chat-usage';
 import { isChatThreadId, newChatThreadId } from './thread-ids';
 import { errorMessage } from '../helpers/errors';
-import { projectPreamble } from '../prompt/framing';
+import { chatPreamble, projectPreamble } from '../prompt/framing';
 import { HttpError } from '#shared/lib';
 import type { AgentRunTrigger } from '../../model';
 
@@ -116,6 +116,7 @@ export type AgentRunEvent =
 async function buildAgent(
   row: AiAgentRow,
   projectId: number,
+  prompt: string,
   opts: RunOpts,
   sessionId: string,
   work: AgentWork,
@@ -126,16 +127,17 @@ async function buildAgent(
   const skills = await listAgentSkills(row.id);
   const customTools = await agentToolSet(row, { runId: opts.runId });
   const apiKey = await getInternalAgentApiKey(row);
-  const instructions =
-    projectPreamble(project) +
-    (opts.contextPreamble ?? '') +
-    (row.instructions ?? DEFAULT_INSTRUCTIONS) +
-    skillsPreamble(skills);
   const coreTools = {
     ...buildRouteTools(project, apiKey, row.tools, work),
     ...buildLocalTools(projectId, row.tools),
     ...(skills.length > 0 ? buildSkillTool(row.teamId, skills) : {}),
   };
+  const instructions =
+    projectPreamble(project) +
+    (opts.chat ? chatPreamble(project, new Set(Object.keys(coreTools)), prompt) : '') +
+    (opts.contextPreamble ?? '') +
+    (row.instructions ?? DEFAULT_INSTRUCTIONS) +
+    skillsPreamble(skills);
   const config: AgentConfig = {
     id: `ai-agent-${row.id}`,
     name: row.name,
@@ -160,6 +162,7 @@ async function buildAgent(
       trigger: opts.trigger,
       issueId: opts.issueId,
       userId: work.initiator,
+      prompt,
       routeTools: (names) => buildNamedRouteTools(project, apiKey, names, work),
     }),
   );
@@ -376,7 +379,7 @@ async function prepareRun(
   const threadId = remembers(row, opts)
     ? (opts.threadId ?? newChatThreadId(row.id, opts.callerUserId))
     : null;
-  const agent = await buildAgent(row, projectId, opts, threadId ?? randomUUID(), work);
+  const agent = await buildAgent(row, projectId, prompt, opts, threadId ?? randomUUID(), work);
 
   // Mastra's generate/stream have overloaded options; type the shape we use. In
   // Mastra v1 the temperature belongs to the call's model settings — a flat
@@ -429,7 +432,7 @@ async function prepareRun(
 // it for any agent); issueId and scheduleId bind an autonomous
 // run's thread to what it runs on, so deleting that deletes the thread; contextPreamble
 // is the caller-assembled human-context block (see run-context.ts) prepended to the
-// agent's instructions.
+// agent's instructions; chat adds the sections only a chat answer needs (see chatPreamble).
 export type RunOpts = {
   callerUserId: string;
   // Ends the model call and the tool loop when it fires, which is how a run is held to
@@ -445,6 +448,7 @@ export type RunOpts = {
   trigger?: AgentRunTrigger;
   initiatorUserId?: string | null;
   contextPreamble?: string;
+  chat?: boolean;
 };
 
 function remembers(row: AiAgentRow, opts: RunOpts): boolean {

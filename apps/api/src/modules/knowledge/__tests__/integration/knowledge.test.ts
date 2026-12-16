@@ -67,6 +67,7 @@ async function kbTools(
       userId,
       trigger,
       runId,
+      prompt: '',
       routeTools: () => ({}),
     },
   );

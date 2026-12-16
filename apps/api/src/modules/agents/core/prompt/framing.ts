@@ -261,41 +261,53 @@ export function projectsPreamble(
 }
 
 // Only the chat paths carry this: a chart is drawn where the answer is read in the
-// app, while an autonomous run writes its answer into a comment, which draws none.
+// app, while an autonomous run writes its answer into a comment, which draws none. The
+// create_chart description says how to put the chart into the answer.
 export function chartPreamble(): string {
   return [
     '## Charts',
     'When the person asks for a chart or a graph, build it with the create_chart tool',
-    'instead of drawing one as text. Put the spec it answers with into your reply as a',
-    'fenced block tagged chart, where the chart belongs in the text:',
-    '',
-    '```chart',
-    '{"type":"bar","x":"week","series":[{"key":"created"}],"data":[{"week":"W10","created":8}]}',
-    '```',
-    '',
-    'The block holds the spec and nothing else — the app draws it as the chart.',
+    'instead of drawing one as text.',
     '',
     '',
   ].join('\n');
 }
 
+// The pages a chat answer links to, by the tools that create or change them.
+const LINKED_PAGES = [
+  { name: 'document', path: 'docs', tools: ['create_document', 'update_document'] },
+  { name: 'initiative', path: 'initiatives', tools: ['create_initiative', 'update_initiative'] },
+  { name: 'cycle', path: 'cycles', tools: ['create_cycle', 'update_cycle'] },
+  { name: 'note board', path: 'notes', tools: ['create_note_board', 'update_note_board'] },
+];
+
 // Only the chat paths carry this: the chat turns an issue key into a link to the issue,
 // and a relative markdown link opens on the web origin the person reads the chat on.
-export function linksPreamble(projects: { key: string; ref: string }[]): string {
+// `tools` leaves out the pages the agent can neither create nor change; an external
+// agent's tools are not known here, so it is told about every page.
+export function linksPreamble(
+  projects: { key: string; ref: string }[],
+  tools?: ReadonlySet<string>,
+): string {
   if (projects.length === 0) return '';
-  return [
+  const pages = LINKED_PAGES.filter((page) => !tools || page.tools.some((t) => tools.has(t)));
+  const lines = [
     '## Links',
     'Name every issue you create, change or mention by its key, such as KEY-123: the app',
-    'shows the key as a link to the issue. Give every other item you create or change as',
-    'a markdown link to its page, with the id the tool answered with:',
-    '',
-    ...projects.map((p) => {
-      const base = `/${p.ref.slice(0, p.ref.indexOf('.'))}/${p.key}`;
-      return `- ${p.key}: document ${base}/docs/<id>, initiative ${base}/initiatives/<id>, cycle ${base}/cycles/<id>, note board ${base}/notes/<id>`;
-    }),
-    '',
-    '',
-  ].join('\n');
+    'shows the key as a link to the issue.',
+  ];
+  if (pages.length > 0) {
+    lines.push(
+      'Give every other item you create or change as a markdown link to its page, with the id',
+      'the tool answered with:',
+      '',
+      ...projects.map((p) => {
+        const base = `/${p.ref.slice(0, p.ref.indexOf('.'))}/${p.key}`;
+        return `- ${p.key}: ${pages.map((page) => `${page.name} ${base}/${page.path}/<id>`).join(', ')}`;
+      }),
+    );
+  }
+  return [...lines, '', ''].join('\n');
 }
 
 // Only the chat paths carry this: a file is attached to a chat message, so an
@@ -308,6 +320,24 @@ export function attachmentPreamble(): string {
     '',
     '',
   ].join('\n');
+}
+
+// The sections of an internal agent's chat answer, each only when it applies: charts when it
+// may draw one, links to the pages it may create or change, and attached files when the
+// message carries one. An earlier attachment stays in the conversation, which the
+// read_chat_attachment description explains.
+export function chatPreamble(
+  project: { key: string; ref: string },
+  tools: ReadonlySet<string>,
+  prompt: string,
+): string {
+  return (
+    (tools.has('create_chart') ? chartPreamble() : '') +
+    linksPreamble([project], tools) +
+    (tools.has('read_chat_attachment') && prompt.includes('(attachment id: ')
+      ? attachmentPreamble()
+      : '')
+  );
 }
 
 export function peopleContext(run: RunForPrompt): string {

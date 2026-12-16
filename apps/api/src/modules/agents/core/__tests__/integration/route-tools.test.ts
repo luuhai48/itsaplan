@@ -81,6 +81,18 @@ async function run(tools: ToolMap, key: string, input: unknown = {}): Promise<un
   return execute(input as never, {} as never);
 }
 
+// The JSON Schema a route tool hands Mastra for the model.
+function jsonSchemaOf(tool: { inputSchema?: unknown } | undefined): {
+  properties: Record<string, unknown>;
+} {
+  const input = tool?.inputSchema as {
+    '~standard': {
+      jsonSchema: { input(options: object): { properties: Record<string, unknown> } };
+    };
+  };
+  return input['~standard'].jsonSchema.input({ target: 'draft-07' });
+}
+
 describe('internal agent route tools', () => {
   beforeEach(async () => {
     await resetDb();
@@ -268,10 +280,7 @@ describe('internal agent route tools', () => {
     const tools = await toolsFor(asOwner, ['create_issue']);
 
     // The argument the agent's project supplies is not part of the tool's schema.
-    const schema = tools.create_issue?.inputSchema as unknown as {
-      getJsonSchema(): { properties: Record<string, unknown> };
-    };
-    expect(Object.keys(schema.getJsonSchema().properties)).not.toContain('projectKey');
+    expect(Object.keys(jsonSchemaOf(tools.create_issue).properties)).not.toContain('projectKey');
 
     // Naming another project in the arguments does not move the write there.
     await run(tools, 'create_issue', { columnId, title: 'Stray', projectKey: 'OPS' });
@@ -285,10 +294,9 @@ describe('internal agent route tools', () => {
     const { asOwner } = await setup();
     const tools = await toolsFor(asOwner, ['create_note_board']);
 
-    const schema = tools.create_note_board?.inputSchema as unknown as {
-      getJsonSchema(): { properties: Record<string, unknown> };
-    };
-    expect(Object.keys(schema.getJsonSchema().properties)).not.toContain('visibility');
+    expect(Object.keys(jsonSchemaOf(tools.create_note_board).properties)).not.toContain(
+      'visibility',
+    );
 
     // Asking for it anyway does not make the board the agent's own.
     await run(tools, 'create_note_board', { name: 'Ideas', visibility: 'private' });
@@ -392,16 +400,26 @@ describe('internal agent route tools', () => {
 
   // The tool definitions go to the model on every step; a numeric argument written as a
   // numeric string or a number would be paid for twice.
+  it('drops a null sent for an optional argument that takes no null', async () => {
+    const { asOwner } = await setup();
+    const tools = await toolsFor(asOwner, ['update_issue']);
+    const input = tools.update_issue?.inputSchema as unknown as {
+      '~standard': { validate(value: unknown): { value: unknown } };
+    };
+
+    const { value } = input['~standard'].validate({ issueId: 1, title: null, parentId: null });
+    expect(value).toEqual({ issueId: 1, parentId: null });
+  });
+
   it('gives the model every numeric argument as a number only', async () => {
     const { asOwner } = await setup();
     const tools = await toolsFor(
       asOwner,
       AGENT_ACTIONS.map((tool) => tool.key),
     );
-    const schemas = Object.entries(tools).map(([key, tool]) => {
-      const input = tool.inputSchema as unknown as { getJsonSchema(): unknown };
-      return [key, JSON.stringify(input.getJsonSchema())] as const;
-    });
+    const schemas = Object.entries(tools).map(
+      ([key, tool]) => [key, JSON.stringify(jsonSchemaOf(tool))] as const,
+    );
     expect(schemas.length).toBeGreaterThan(0);
 
     for (const [key, schema] of schemas) {

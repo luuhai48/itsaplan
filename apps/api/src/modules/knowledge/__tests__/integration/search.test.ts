@@ -251,6 +251,7 @@ describe.skipIf(!vectors)('knowledge search', () => {
         teamId: agent.teamId,
         projectId: ctx.mkt.id,
         userId: ctx.owner.userId,
+        prompt: '',
         routeTools: () => ({}),
       },
     );

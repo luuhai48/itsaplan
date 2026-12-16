@@ -1841,6 +1841,16 @@ describe('documents', () => {
     });
   });
 
+  it('gives the web page of a document in reads and lists', async () => {
+    const owner = await setupOwnerProject();
+    const { teamRef } = (await owner.api.projects({ projectKey: 'MKT' }).get()).data!.project;
+    const page = (await documents(owner.api).post({ title: 'Guide' })).data!;
+    const url = `${process.env.APP_URL}/${teamRef}/MKT/docs/${page.id}`;
+
+    expect((await documents(owner.api)({ documentId: page.id }).get()).data?.url).toBe(url);
+    expect((await documents(owner.api).get({ query: {} })).data?.[0]?.url).toBe(url);
+  });
+
   it('applies the access of a private page to its subpages at every depth', async () => {
     const owner = await setupOwnerProject();
     const guest = await addMember(owner.api);

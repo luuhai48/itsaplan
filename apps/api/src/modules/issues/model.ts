@@ -132,6 +132,7 @@ export const IssueResponse = t.Object({
   shareExtended: t.Boolean(),
   shareExpiresAt: t.Nullable(t.String()),
   labelIds: t.Array(t.Number()),
+  url: t.Nullable(t.String({ description: "The issue's web page. Give it as the link." })),
   fieldValues: t.Array(IssueFieldValueEntry),
   source: IssueSource,
 });
@@ -182,6 +183,7 @@ export const issueWriteCompact = [
   'assigneeUserId',
   'updatedAt',
   'movedByAutomation',
+  'url',
 ] as const satisfies readonly (keyof Static<typeof UpdatedIssueResponse>)[];
 
 export const SubtreeIssueResponse = t.Composite([
@@ -401,6 +403,7 @@ export const IssueSearchHitResponse = t.Object({
         'From a text search: the text around the match, when the title lacks a query word.',
     }),
   ),
+  url: t.Nullable(t.String({ description: "The issue's web page. Give it as the link." })),
 });
 
 // The compact MCP row of an issue list or search: enough to pick an issue and to set its
@@ -417,6 +420,7 @@ export const issueHitCompact = [
   'initiativeId',
   'priority',
   'snippet',
+  'url',
 ] as const satisfies readonly (keyof Static<typeof IssueSearchHitResponse>)[];
 
 export const CrossProjectIssueHitResponse = t.Composite([

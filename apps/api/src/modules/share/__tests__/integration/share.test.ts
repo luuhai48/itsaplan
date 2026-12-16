@@ -150,7 +150,7 @@ describe('share', () => {
 
       const shared = await api.share.issue({ token }).get();
       expect(shared.status).toBe(200);
-      expect(shared.data.issue).toMatchObject({ id: issueId, title: 'Shared thing' });
+      expect(shared.data.issue).toMatchObject({ id: issueId, title: 'Shared thing', url: null });
       expect(shared.data.project.project).toMatchObject({ key: 'MKT' });
       expect(Array.isArray(shared.data.feed)).toBe(true);
 

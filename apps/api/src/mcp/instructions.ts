@@ -12,6 +12,11 @@ It's a Plan is a project tracker.
 Never invent an id: take it from what a tool returned, and never reuse one across
 projects.
 
+## Links
+
+When a result has a \`url\`, give it to the person as the link to that issue, document or
+page. Never build a link yourself.
+
 ## Columns
 
 Column names differ per project. Select a column by its stateType (backlog,

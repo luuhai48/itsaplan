@@ -54,6 +54,9 @@ const DocumentSummaryResponse = t.Object({
   updatedByUserId: t.Nullable(t.String()),
   createdAt: t.String(),
   updatedAt: t.String(),
+  url: t.Optional(
+    t.Nullable(t.String({ description: "The document's web page. Give it as the link." })),
+  ),
 });
 
 export const DocumentResponse = t.Composite([

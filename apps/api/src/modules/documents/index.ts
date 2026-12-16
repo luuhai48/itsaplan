@@ -5,6 +5,7 @@ import { assertPermission, getProjectAccess, requireUser } from '#shared/access'
 import { guards } from '#shared/guards';
 import { noContent } from '#shared/http';
 import { HttpError } from '#shared/lib';
+import { documentUrl } from '#modules/teams/ref';
 import { mcpImageTool, mcpTool } from '#mcp/generate';
 import { accessErrors, commonErrors, errors } from '#shared/responses';
 import { importAttachmentBody, rawAttachmentQuery } from '#modules/attachments/model';
@@ -136,10 +137,15 @@ export const documentRoutes = new Elysia({
   .get(
     '/projects/:projectKey/documents',
     async ({ project, query, user }) =>
-      listDocuments(project.id, requireUser(user).id, {
-        q: query.q,
-        archived: query.archived === 'true',
-      }),
+      (
+        await listDocuments(project.id, requireUser(user).id, {
+          q: query.q,
+          archived: query.archived === 'true',
+        })
+      ).map((document) => ({
+        ...document,
+        url: documentUrl(project.teamRef, project.key, document.id) ?? null,
+      })),
     {
       permission: ['documents', 'read'],
       feature: 'documents',
@@ -173,7 +179,7 @@ export const documentRoutes = new Elysia({
     async ({ project, params, user }) => {
       const document = await getDocument(project.id, params.documentId, requireUser(user).id);
       if (!document) throw new HttpError(404, 'Document not found');
-      return document;
+      return { ...document, url: documentUrl(project.teamRef, project.key, document.id) ?? null };
     },
     {
       permission: ['documents', 'read'],

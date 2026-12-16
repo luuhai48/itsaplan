@@ -247,6 +247,19 @@ describe('issues', () => {
       expect(res.data?.fields.find((f) => f.name === 'Severity')?.value).toBeNull();
     });
 
+    it('gives the web page of the issue in reads, lists, searches and writes', async () => {
+      const { asOwner, columnId } = await setupProject();
+      const { teamRef } = (await asOwner.projects({ projectKey: 'MKT' }).get()).data!.project;
+      const created = (await createIssue(asOwner, columnId, { title: 'Launch page' })).data!;
+      const url = `${process.env.APP_URL}/${teamRef}/issue/${created.identifier}`;
+      const mkt = asOwner.projects({ projectKey: 'MKT' }).issues;
+
+      expect(created.url).toBe(url);
+      expect((await asOwner.issues({ issueId: created.id }).get()).data?.url).toBe(url);
+      expect((await mkt.get({ query: {} })).data?.[0]?.url).toBe(url);
+      expect((await mkt.search.get({ query: { q: 'Launch' } })).data?.[0]?.url).toBe(url);
+    });
+
     it('returns 404 for a missing issue', async () => {
       const { asOwner } = await setupProject();
       const res = await asOwner.issues({ issueId: 999999 }).get();

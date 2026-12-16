@@ -288,7 +288,14 @@ describe('knowledge base', () => {
     const found = await ctx.kb.search.get({ query: { q: 'What about Acme?' } });
     expect(found.data).toEqual({
       hits: [
-        { kind: 'page', id: acme.id, title: 'Acme', snippet: 'Renews in May.', issueKey: null },
+        {
+          kind: 'page',
+          id: acme.id,
+          title: 'Acme',
+          snippet: 'Renews in May.',
+          issueKey: null,
+          url: `${process.env.APP_URL}/workspaces/${ctx.workspaceId}/knowledge/pages/${acme.id}`,
+        },
       ],
       confident: false,
     });
@@ -326,6 +333,7 @@ describe('knowledge base', () => {
           title: 'Acme',
           snippet: 'Acme renews in May.',
           issueKey: null,
+          url: `${process.env.APP_URL}/workspaces/${ctx.workspaceId}/knowledge/pages/${page.id}`,
         },
       ],
     });

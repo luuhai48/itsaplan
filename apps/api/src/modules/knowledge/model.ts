@@ -83,6 +83,7 @@ export const PageSearchResponse = t.Object({
       title: t.String(),
       snippet: t.String(),
       issueKey: t.Nullable(t.String()),
+      url: t.Nullable(t.String({ description: 'The web page of the hit. Give it as the link.' })),
     }),
   ),
   confident: t.Boolean({

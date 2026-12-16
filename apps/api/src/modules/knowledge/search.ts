@@ -5,7 +5,12 @@ import { listIssuesInProjects, type CrossProjectIssueHit } from '#modules/issues
 import { searchPages } from './service';
 import { vectorDb } from './vector/client';
 import { embeddingUrl } from './vector/embed';
-import { searchKnowledge, type SearchResult, type SearchScope } from './vector/search';
+import {
+  knowledgePageUrl,
+  searchKnowledge,
+  type SearchResult,
+  type SearchScope,
+} from './vector/search';
 
 // The projects of the workspace among ids; with docs, only those whose Docs are on.
 async function inWorkspace(workspaceId: number, ids: number[], docs = false): Promise<number[]> {
@@ -63,7 +68,12 @@ export async function search(
   if (!scope.pages) return { hits: [], confident: false };
   const pages = await searchPages(workspaceId, query);
   return {
-    hits: pages.map((page) => ({ kind: 'page', ...page, issueKey: null })),
+    hits: pages.map((page) => ({
+      kind: 'page',
+      ...page,
+      issueKey: null,
+      url: knowledgePageUrl(workspaceId, page.id),
+    })),
     confident: false,
   };
 }

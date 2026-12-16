@@ -45,7 +45,7 @@ import {
 import type { IssueQuery } from '#modules/agents/core/issue-query';
 import { iso, num, numOrNull, shareLive, HttpError, withoutNul } from '#shared/lib';
 import type { ProjectRow } from '#modules/projects/service';
-import { projectRefSql } from '#modules/teams/ref';
+import { issueUrl, projectRefSql } from '#modules/teams/ref';
 import { assertProjectFeature } from '#shared/access';
 import {
   getCustomFieldById,
@@ -169,6 +169,8 @@ export interface IssueRow {
   // its expiry reads as not shared (shareToken null) even before the sweep clears it.
   shareExpiresAt: string | null;
   labelIds: number[];
+  // The issue's web page, or null when APP_URL is not set.
+  url: string | null;
   // Custom field values set on this issue, one entry per field that has a scalar
   // value or selected options (unset fields are omitted). Included so the planner
   // UI can filter by custom fields without a per-issue fetch. Only listIssues
@@ -178,7 +180,12 @@ export interface IssueRow {
   source: string | null;
 }
 
-function mapIssue(row: typeof issue.$inferSelect, projectKey: string): IssueRow {
+// The team segment of a project ref ("acme.MKT" -> "acme").
+function teamRefOf(projectRef: string, projectKey: string): string {
+  return projectRef.slice(0, -(projectKey.length + 1));
+}
+
+function mapIssue(row: typeof issue.$inferSelect, projectKey: string, teamRef: string): IssueRow {
   const shared = row.shareToken !== null && shareLive(row.shareExpiresAt);
   return {
     id: row.id,
@@ -210,6 +217,7 @@ function mapIssue(row: typeof issue.$inferSelect, projectKey: string): IssueRow 
     shareExtended: shared && row.shareExtended,
     shareExpiresAt: shared && row.shareExpiresAt ? iso(row.shareExpiresAt) : null,
     labelIds: [],
+    url: issueUrl(teamRef, projectKey, row.sequenceNumber) ?? null,
     fieldValues: [],
     source: null,
   };
@@ -256,7 +264,7 @@ export async function listIssues(project: ProjectRow): Promise<IssueRow[]> {
     // Cards share a position after a move between columns; id keeps them in one order,
     // the same one list_issues gives for sort=position.
     .orderBy(issue.columnId, issue.position, issue.id);
-  const issues = rows.map((row) => mapIssue(row, project.key));
+  const issues = rows.map((row) => mapIssue(row, project.key, project.teamRef));
   await attachDetails(issues, { fieldValues: true, ids: projectIssueIds(project.id, false) });
   return issues;
 }
@@ -269,7 +277,7 @@ export async function listArchivedIssues(project: ProjectRow): Promise<IssueRow[
     .from(issue)
     .where(and(eq(issue.projectId, project.id), isNotNull(issue.archivedAt)))
     .orderBy(sql`${issue.archivedAt} desc`);
-  const issues = rows.map((row) => mapIssue(row, project.key));
+  const issues = rows.map((row) => mapIssue(row, project.key, project.teamRef));
   await attachDetails(issues, { fieldValues: true, ids: projectIssueIds(project.id, true) });
   return issues;
 }
@@ -308,6 +316,8 @@ export interface IssueSearchHit {
   source: string | null;
   // From a text search: the text around the match when the title lacks a query word.
   snippet: string | null;
+  // The issue's web page, or null when APP_URL is not set.
+  url: string | null;
 }
 
 // When an issue entered the completed state it is still in, read the way the
@@ -406,6 +416,7 @@ type HitRow = Omit<
   | 'completedAt'
   | 'estimatePoints'
   | 'snippet'
+  | 'url'
 > & {
   archivedAt: Date | null;
   createdAt: Date;
@@ -432,9 +443,11 @@ function toHit(
     ...r
   }: HitRow,
   projectKey: string,
+  teamRef: string,
 ): IssueSearchHit {
   return {
     ...r,
+    url: issueUrl(teamRef, projectKey, r.sequenceNumber) ?? null,
     identifier: `${projectKey}-${r.sequenceNumber}`,
     // A parent is always in the issue's own project, so it carries the same key.
     parent:
@@ -518,7 +531,7 @@ export async function searchIssues(
     .innerJoin(projectColumn, eq(projectColumn.id, issue.columnId))
     .leftJoin(user, eq(user.id, issue.assigneeUserId))
     .where(inArray(issue.id, ids));
-  const hits = inOrderOf(ids, rows).map((r) => toHit(r, project.key));
+  const hits = inOrderOf(ids, rows).map((r) => toHit(r, project.key, project.teamRef));
   await Promise.all([attachLabels(hits), attachIssueSources(hits)]);
   return hits;
 }
@@ -604,7 +617,7 @@ export async function filterIssues(
     .orderBy(...listOrder(filters, recentFirst));
   const rows = await (filters.limit !== undefined ? base.limit(filters.limit) : base);
 
-  const hits = rows.map((r) => toHit(r, project.key));
+  const hits = rows.map((r) => toHit(r, project.key, project.teamRef));
   await Promise.all([attachLabels(hits), attachIssueSources(hits)]);
   return hits;
 }
@@ -634,7 +647,14 @@ function toCrossProjectHit({
   teamName,
   ...r
 }: HitRow & Omit<CrossProjectIssueHit, keyof IssueSearchHit>): CrossProjectIssueHit {
-  return { ...toHit(r, projectKey), projectId, projectRef, projectKey, projectName, teamName };
+  return {
+    ...toHit(r, projectKey, teamRefOf(projectRef, projectKey)),
+    projectId,
+    projectRef,
+    projectKey,
+    projectName,
+    teamName,
+  };
 }
 
 // Text search across the given projects, archived issues included: findIssueHits, at
@@ -956,11 +976,14 @@ export async function getIssue(id: number): Promise<IssueRow | null> {
 export async function getIssues(ids: number[]): Promise<IssueRow[]> {
   if (ids.length === 0) return [];
   const rows = await db
-    .select({ issue, projectKey: projectTable.key })
+    .select({ issue, projectKey: projectTable.key, projectRef: projectRefSql })
     .from(issue)
     .innerJoin(projectTable, eq(projectTable.id, issue.projectId))
+    .innerJoin(team, eq(team.id, projectTable.teamId))
     .where(inArray(issue.id, ids));
-  const issues = rows.map((row) => mapIssue(row.issue, row.projectKey));
+  const issues = rows.map((row) =>
+    mapIssue(row.issue, row.projectKey, teamRefOf(row.projectRef, row.projectKey)),
+  );
   await attachDetails(issues);
   return issues;
 }
@@ -975,9 +998,10 @@ export async function getIssueBySequence(
   sequenceNumber: number,
 ): Promise<IssueRow | null> {
   const rows = await db
-    .select({ issue, projectKey: projectTable.key })
+    .select({ issue, projectKey: projectTable.key, projectRef: projectRefSql })
     .from(issue)
     .innerJoin(projectTable, eq(projectTable.id, issue.projectId))
+    .innerJoin(team, eq(team.id, projectTable.teamId))
     .where(
       or(
         and(eq(issue.projectId, projectId), eq(issue.sequenceNumber, sequenceNumber)),
@@ -996,7 +1020,11 @@ export async function getIssueBySequence(
       ),
     );
   if (!rows[0]) return null;
-  const mapped = mapIssue(rows[0].issue, rows[0].projectKey);
+  const mapped = mapIssue(
+    rows[0].issue,
+    rows[0].projectKey,
+    teamRefOf(rows[0].projectRef, rows[0].projectKey),
+  );
   await attachDetails([mapped]);
   return mapped;
 }

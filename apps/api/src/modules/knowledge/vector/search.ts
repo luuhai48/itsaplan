@@ -2,6 +2,7 @@ import type { SQL } from 'bun';
 import { db } from '@repo/db';
 import { sql } from 'drizzle-orm';
 import { documentAccessSql } from '#modules/documents/access';
+import { documentUrl, webUrl } from '#modules/teams/ref';
 import { embed } from './embed';
 
 export type SourceKind = 'page' | 'issue' | 'doc';
@@ -22,6 +23,13 @@ export interface SearchHit {
   snippet: string;
   // An issue's key, such as MKT-42; null for a page or a document.
   issueKey: string | null;
+  // The hit's web page, or null when APP_URL is not set.
+  url: string | null;
+}
+
+// The web page of a knowledge base page, or null when APP_URL is not set.
+export function knowledgePageUrl(workspaceId: number, pageId: number): string | null {
+  return webUrl(`/workspaces/${workspaceId}/knowledge/pages/${pageId}`) ?? null;
 }
 
 export interface SearchResult {
@@ -235,24 +243,52 @@ async function readHits(
   const issues =
     issueIds.length === 0 || scope.projectIds.length === 0
       ? []
-      : await db.execute<{ id: number; title: string; key: string }>(sql`
-          SELECT i.id, i.title, p.key || '-' || i.sequence_number AS key
-          FROM issue i JOIN project p ON p.id = i.project_id
+      : await db.execute<{ id: number; title: string; key: string; team_ref: string }>(sql`
+          SELECT i.id, i.title, p.key || '-' || i.sequence_number AS key,
+            coalesce(t.slug, t.id::text) AS team_ref
+          FROM issue i JOIN project p ON p.id = i.project_id JOIN team t ON t.id = p.team_id
           WHERE i.id IN (${ids(issueIds)}) AND i.archived_at IS NULL AND p.archived_at IS NULL
             AND i.project_id IN (${ids(scope.projectIds)})`);
   const docs =
     docIds.length === 0 || docProjectIds.length === 0
       ? []
-      : await db.execute<{ id: number; title: string }>(sql`
-          SELECT d.id, d.title
+      : await db.execute<{ id: number; title: string; key: string; team_ref: string }>(sql`
+          SELECT d.id, d.title, p.key, coalesce(t.slug, t.id::text) AS team_ref
           FROM project_document d JOIN project p ON p.id = d.project_id
+            JOIN team t ON t.id = p.team_id
           WHERE d.id IN (${ids(docIds)}) AND d.archived_at IS NULL AND p.archived_at IS NULL
             AND d.project_id IN (${ids(docProjectIds)})
             AND ${documentAccessSql(sql`d`, scope.docs!.userId)}`);
-  const found = new Map<string, { title: string; key: string | null }>([
-    ...pages.map((row) => [`page:${row.id}`, { title: row.title, key: null }] as const),
-    ...issues.map((row) => [`issue:${row.id}`, { title: row.title, key: row.key }] as const),
-    ...docs.map((row) => [`doc:${row.id}`, { title: row.title, key: null }] as const),
+  const found = new Map<string, { title: string; key: string | null; url: string | null }>([
+    ...pages.map(
+      (row) =>
+        [
+          `page:${row.id}`,
+          {
+            title: row.title,
+            key: null,
+            url: knowledgePageUrl(workspaceId, row.id),
+          },
+        ] as const,
+    ),
+    ...issues.map(
+      (row) =>
+        [
+          `issue:${row.id}`,
+          {
+            title: row.title,
+            key: row.key,
+            url: webUrl(`/${row.team_ref}/issue/${row.key}`) ?? null,
+          },
+        ] as const,
+    ),
+    ...docs.map(
+      (row) =>
+        [
+          `doc:${row.id}`,
+          { title: row.title, key: null, url: documentUrl(row.team_ref, row.key, row.id) ?? null },
+        ] as const,
+    ),
   ]);
   return top.flatMap((hit) => {
     const source = found.get(`${hit.kind}:${hit.id}`);
@@ -264,6 +300,7 @@ async function readHits(
         title: source.title,
         snippet: snippet(hit.best, source.title),
         issueKey: source.key,
+        url: source.url,
       },
     ];
   });

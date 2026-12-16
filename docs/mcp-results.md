@@ -72,14 +72,22 @@ The issue writes, the issue lists and `get_project` return the compact form by d
 
 | Tools                                                                          | Compact fields                                                                                                                      |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `create_issue`, `update_issue`, `move_issue`, `archive_issue`, `restore_issue` | `id`, `identifier`, `columnId`, `assigneeUserId`, `updatedAt`, `movedByAutomation`                                                  |
-| `list_issues`, `search_issues`                                                 | `id`, `identifier`, `title`, `columnId`, `parentId`, `assigneeUserId`, `labelIds`, `cycleId`, `initiativeId`, `priority`, `snippet` |
+| `create_issue`, `update_issue`, `move_issue`, `archive_issue`, `restore_issue` | `id`, `identifier`, `columnId`, `assigneeUserId`, `updatedAt`, `movedByAutomation`, `url`                                                  |
+| `list_issues`, `search_issues`                                                 | `id`, `identifier`, `title`, `columnId`, `parentId`, `assigneeUserId`, `labelIds`, `cycleId`, `initiativeId`, `priority`, `snippet`, `url` |
 | `list_issues_all_projects`, `search_issues_all_projects`                       | The fields of `list_issues`, and `projectRef`                                                                                       |
 | `get_project`                                                                  | `project`, `columns`, `issueTypes`, `labels`, `labelGroups`, `assignees`, `customFields`, `issueTemplates`                         |
 
 - A field with the value `null` or an empty list is not in the result.
 - `projectRef` is the value that the project tools take as `projectKey`.
 - The `outputSchema` allows the compact form and the full form.
+
+## Web links
+
+- An issue, a Docs page and a `kb_search` hit carry `url`, the full address of the page in the
+  web app, on the first origin of `APP_URL`.
+- `url` is `null` when `APP_URL` is not set.
+- A public share link gives `url` as `null`: the page in the app opens for project members only.
+- The server instructions tell an agent to give `url` as the link and never to build one.
 
 ## Attachment urls
 

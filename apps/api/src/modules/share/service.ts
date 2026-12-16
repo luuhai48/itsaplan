@@ -186,6 +186,8 @@ async function issueBundle(
       parentId: withParent ? visible.parentId : null,
       shareToken: keepShareToken ? issueRow.shareToken : null,
       shareExtended: keepShareToken && issueRow.shareExtended,
+      // The app page names the team and opens for members only.
+      url: null,
       // The repository may be private.
       source: null,
       fields,
@@ -404,6 +406,7 @@ export async function getSharedView(token: string): Promise<SharedViewBundle | n
     issues: cards.map((i) => ({
       ...(view.shareExtended ? i : redactIssue(i)),
       shareToken: null,
+      url: null,
       // The repository may be private.
       source: null,
       links: i.links.filter((link) => shown.has(link.issueId)),

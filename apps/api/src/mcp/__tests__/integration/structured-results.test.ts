@@ -269,6 +269,7 @@ describe('MCP structured results through the SDK client', () => {
         identifier: issue.identifier,
         columnId: columns[1].id,
         updatedAt: expect.any(String),
+        url: expect.stringContaining(`/issue/${issue.identifier}`),
       });
     });
 
@@ -280,6 +281,7 @@ describe('MCP structured results through the SDK client', () => {
         identifier: expect.any(String),
         columnId: expect.any(Number),
         updatedAt: expect.any(String),
+        url: expect.any(String),
       };
 
       const created = dataOf(
@@ -364,6 +366,7 @@ describe('MCP structured results through the SDK client', () => {
           columnId: columns[0].id,
           labelIds: [label.id],
           priority: 'high',
+          url: expect.stringContaining(`/issue/${issue.identifier}`),
         },
       ]);
 
